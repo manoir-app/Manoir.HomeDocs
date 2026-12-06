@@ -4,7 +4,6 @@ using System.Text.Json;
 using Manoir.HomeDocs.Contracts;
 using Manoir.HomeDocs.Logic;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -51,7 +50,7 @@ public sealed class SearchApiTests : IDisposable
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
     }
 
     [Fact]
@@ -175,7 +174,7 @@ public sealed class SearchApiTests : IDisposable
         // The index is derived data: a new host rebuilds it from the stored pages.
         using var restarted = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
         using var restartedClient = restarted.CreateClient();
         var afterRestart = await restartedClient.GetFromJsonAsync<PublicSearchResponse>(
             "/api/public/search?q=garage&context=invites&profile=desktop");
@@ -249,11 +248,6 @@ public sealed class SearchApiTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

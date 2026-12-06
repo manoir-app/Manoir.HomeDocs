@@ -14,7 +14,7 @@ COPY NuGet.config ./
 COPY apps/Manoir.HomeDocs.Api/Manoir.HomeDocs.Api.csproj apps/Manoir.HomeDocs.Api/
 COPY packages/Manoir.HomeDocs.Contracts/Manoir.HomeDocs.Contracts.csproj packages/Manoir.HomeDocs.Contracts/
 COPY packages/Manoir.HomeDocs/Manoir.HomeDocs.csproj packages/Manoir.HomeDocs/
-COPY packages/Manoir.HomeDocs.Persistence.Sqlite/Manoir.HomeDocs.Persistence.Sqlite.csproj packages/Manoir.HomeDocs.Persistence.Sqlite/
+COPY packages/Manoir.HomeDocs.Persistence.Mongo/Manoir.HomeDocs.Persistence.Mongo.csproj packages/Manoir.HomeDocs.Persistence.Mongo/
 RUN dotnet restore apps/Manoir.HomeDocs.Api/Manoir.HomeDocs.Api.csproj
 COPY apps/Manoir.HomeDocs.Api/ apps/Manoir.HomeDocs.Api/
 COPY packages/ packages/

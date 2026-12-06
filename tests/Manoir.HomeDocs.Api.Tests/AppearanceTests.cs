@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Manoir.HomeDocs.Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -17,7 +16,7 @@ public sealed class AppearanceApiTests : IDisposable
     public AppearanceApiTests() =>
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
 
     private static ThemeInput Contrast(string id, string name = "Contraste") => new(
         id, name, "dark",
@@ -310,7 +309,6 @@ public sealed class AppearanceApiTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        SqliteConnection.ClearAllPools();
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

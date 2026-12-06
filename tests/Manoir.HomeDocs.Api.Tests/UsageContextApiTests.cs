@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Manoir.HomeDocs.Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -18,7 +17,7 @@ public sealed class UsageContextApiTests : IDisposable
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
     }
 
     [Fact]
@@ -258,12 +257,7 @@ public sealed class UsageContextApiTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }
 
@@ -275,7 +269,7 @@ public sealed class DefaultContextTests : IDisposable
     public DefaultContextTests() =>
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
 
     [Fact]
     public async Task AFreshInstallHasADefaultContextAndProfileThatFollowTheFirstRootOfTheTree()
@@ -294,7 +288,6 @@ public sealed class DefaultContextTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

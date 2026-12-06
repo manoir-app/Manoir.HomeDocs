@@ -4,7 +4,6 @@ using System.Text.Json;
 using Manoir.HomeDocs.Contracts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -19,7 +18,7 @@ public sealed class ContentPageApiTests : IDisposable
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
     }
 
     [Fact]
@@ -181,11 +180,6 @@ public sealed class ContentPageApiTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

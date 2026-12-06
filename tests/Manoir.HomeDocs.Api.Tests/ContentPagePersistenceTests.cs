@@ -1,46 +1,37 @@
-using System.Collections.Concurrent;
 using Manoir.HomeDocs.Contracts;
 using Manoir.HomeDocs.Operations;
-using Manoir.HomeDocs.Persistence.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
+using Manoir.HomeDocs.Persistence.Mongo;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using MongoDB.Bson;
+using MongoDB.Driver;
 using Xunit;
 
 namespace Manoir.HomeDocs.Api.Tests;
 
 public sealed class ContentPagePersistenceTests : IAsyncLifetime
 {
-    private readonly string root = Path.Combine(Environment.CurrentDirectory, ".content-tests", Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Combine(Path.GetTempPath(), $"homedocs-pages-{Guid.NewGuid():N}");
     private ServiceProvider services = null!;
-    private readonly CaptureLoggerProvider logs = new();
-    private string DatabasePath => Path.Combine(root, "database", "homedocs.db");
-    private string ContentPath => Path.Combine(root, "content");
-    private string QuarantinePath => Path.Combine(ContentPath, "quarantine");
 
     public async Task InitializeAsync()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
-        services = new ServiceCollection().AddLogging(builder => builder.AddProvider(logs))
-            .AddHomeDocsSqlite(_ => DatabasePath).BuildServiceProvider();
-        await services.MigrateHomeDocsAsync();
+        services = CreateServices();
+        await services.InitializeHomeDocsAsync();
         await using var scope = services.CreateAsyncScope();
         // The first start creates the default context.
         Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IUsageContextOperations>().FindAsync("maison"));
     }
 
+    private ServiceProvider CreateServices()
+    {
+        var database = TestMongo.Settings(root)["HomeDocs:Mongo:Database"];
+        return new ServiceCollection().AddHomeDocsMongo(_ => database).BuildServiceProvider();
+    }
+
     public async Task DisposeAsync()
     {
         await services.DisposeAsync();
-        foreach (var path in new[] { DatabasePath, Path.Combine(root, "upgrade", "database", "homedocs.db") })
-        {
-            using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
-                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path }.ToString());
-            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
-        }
-        if (Directory.Exists(root)) Directory.Delete(root, true);
+        TestMongo.CleanUp(root);
     }
 
     private async Task<T> Run<T>(Func<IContentPageOperations, Task<T>> action)
@@ -59,36 +50,22 @@ public sealed class ContentPagePersistenceTests : IAsyncLifetime
         new(Guid.NewGuid(), "Titre", slug, "page", ["maison"], true, published, "# Bonjour\nété", 1);
 
     [Fact]
-    public async Task MigrationPreservesAdministratorAndInitializesPageSchema()
+    public async Task PageAndItsMarkdownAreStoredInOneDocument()
     {
-        var upgradeRoot = Path.Combine(root, "upgrade");
-        var db = Path.Combine(upgradeRoot, "database", "homedocs.db");
-        Directory.CreateDirectory(Path.GetDirectoryName(db)!);
-        await using var upgrade = new ServiceCollection().AddHomeDocsSqlite(_ => db).BuildServiceProvider();
-        await using (var scope = upgrade.CreateAsyncScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<HomeDocsDbContext>();
-            await context.GetService<IMigrator>().MigrateAsync("20261101130817_InitialCreate");
-            Assert.True(await scope.ServiceProvider.GetRequiredService<IAdministratorOperations>()
-                .TryCreateInitialAsync(new("admin", "ADMIN", "hash")));
-        }
-        await upgrade.MigrateHomeDocsAsync();
-        await using (var scope = upgrade.CreateAsyncScope())
-        {
-            Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IAdministratorOperations>().FindByNormalizedUserNameAsync("ADMIN"));
-            Assert.Equal(8, (await scope.ServiceProvider.GetRequiredService<HomeDocsDbContext>().Database.GetAppliedMigrationsAsync()).Count());
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<IPageTreeOperations>().ListAsync());
-        }
-
+        Assert.Empty(await RunTree(ops => ops.ListAsync()));
         var page = New("ma-page");
         Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page, true)));
         var stored = await Run(ops => ops.FindAsync(page.Id));
         Assert.NotNull(stored);
         Assert.Equal(page, stored with { Contexts = page.Contexts });
         Assert.Equal(page.Contexts, stored.Contexts);
-        Assert.Equal(page.Markdown, await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(ContentPath, "*.md"))));
         Assert.Single(await Run(ops => ops.ListAsync()));
         Assert.Null(await Run(ops => ops.ResolvePublishedSlugAsync(page.Slug)));
+
+        var document = await TestMongo.Database(root).GetCollection<BsonDocument>("HomeDocsPages")
+            .Find(FilterDefinition<BsonDocument>.Empty).SingleAsync();
+        Assert.Equal(page.Markdown, document["Markdown"].AsString);
+        Assert.False(Directory.Exists(root), "Nothing is written to disk.");
     }
 
     [Fact]
@@ -148,49 +125,17 @@ public sealed class ContentPagePersistenceTests : IAsyncLifetime
         var saved = await Run(ops => ops.FindAsync(winner.Id));
         Assert.Equal(2, saved!.Revision);
         Assert.Equal(updates[Array.IndexOf(updateResults, PageWriteResult.Success)].Markdown, saved.Markdown);
-        Assert.Single(Directory.GetFiles(ContentPath, "*.md"));
         Assert.Equal(PageWriteResult.VersionConflict, await Run(ops => ops.DeleteAsync(winner.Id, 1)));
         Assert.Equal(PageWriteResult.Success, await Run(ops => ops.DeleteAsync(winner.Id, 2)));
         Assert.Null(await Run(ops => ops.FindAsync(winner.Id)));
-        Assert.Empty(Directory.GetFiles(ContentPath, "*.md"));
+        Assert.Empty(await RunTree(ops => ops.ListAsync()));
     }
 
     [Fact]
-    public async Task MissingReferencedFileIsReportedWithoutDeletingMetadata()
+    public async Task InvalidSlugsAreRefused()
     {
-        var page = New("absent", true);
-        Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page, true)));
-        File.Delete(Assert.Single(Directory.GetFiles(ContentPath, "*.md")));
-        await Assert.ThrowsAsync<FileNotFoundException>(() => Run(ops => ops.FindAsync(page.Id)));
-        await Assert.ThrowsAsync<FileNotFoundException>(() => Run(ops => ops.DeleteAsync(page.Id, 1)));
-        await Assert.ThrowsAsync<FileNotFoundException>(() => Run(ops => ops.ResolvePublishedSlugAsync(page.Slug)));
-    }
-
-    [Fact]
-    public async Task FailedDatabaseWriteQuarantinesUncommittedFileAndPreservesPreviousPage()
-    {
-        var page = New("stable", true);
-        Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page, true)));
-        await using (var scope = services.CreateAsyncScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<HomeDocsDbContext>();
-            await context.Database.ExecuteSqlRawAsync(
-                "CREATE TRIGGER FailContentUpdate BEFORE UPDATE ON ContentPages BEGIN SELECT RAISE(ABORT, 'test failure'); END");
-        }
-        await Assert.ThrowsAnyAsync<Exception>(() => Run(ops => ops.SaveAsync(page with { Markdown = "changed" }, false)));
-        Assert.Single(Directory.GetFiles(ContentPath, "*.md"));
-        Assert.Equal("changed", await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(QuarantinePath))));
-        Assert.Equal(page.Markdown, (await Run(ops => ops.FindAsync(page.Id)))!.Markdown);
-    }
-
-    [Fact]
-    public async Task UnexpectedFilesAndInvalidSlugsAreReported()
-    {
-        var page = New("../escape");
-        await Assert.ThrowsAsync<ArgumentException>(() => Run(ops => ops.SaveAsync(page, true)));
-        Directory.CreateDirectory(ContentPath);
-        await File.WriteAllTextAsync(Path.Combine(ContentPath, "unexpected.md"), "unexpected");
-        await Assert.ThrowsAsync<InvalidDataException>(() => Run(ops => ops.ListAsync()));
+        await Assert.ThrowsAsync<ArgumentException>(() => Run(ops => ops.SaveAsync(New("../escape"), true)));
+        Assert.Empty(await Run(ops => ops.ListAsync()));
     }
 
     [Fact]
@@ -213,23 +158,19 @@ public sealed class ContentPagePersistenceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CleanupAndQuarantineFailuresAreReportedAndRecoveryCanBeRetried()
+    public async Task PageLeftOutOfTheTreeByAnInterruptedWriteIsPlacedAtNextStart()
     {
-        if (!OperatingSystem.IsWindows()) return;
-        var page = New("locked");
+        var page = New("orpheline");
         Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page, true)));
-        var path = Assert.Single(Directory.GetFiles(ContentPath, "*.md"));
-        await using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            var error = await Assert.ThrowsAsync<IOException>(() => Run(ops => ops.DeleteAsync(page.Id, 1)));
-            Assert.Contains("was deleted", error.Message);
-            await Assert.ThrowsAsync<IOException>(() => Run(ops => ops.FindAsync(page.Id)));
-            Assert.True(File.Exists(path));
-        }
+        await TestMongo.Database(root).GetCollection<BsonDocument>("HomeDocsTreeNodes")
+            .DeleteManyAsync(FilterDefinition<BsonDocument>.Empty);
+        Assert.Empty(await RunTree(ops => ops.ListAsync()));
 
-        Assert.Null(await Run(ops => ops.FindAsync(page.Id)));
-        Assert.Equal(page.Markdown, await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(QuarantinePath))));
-        Assert.Contains(logs.Messages, message => message.Contains("Unable to quarantine"));
+        await services.InitializeHomeDocsAsync();
+        var node = Assert.Single(await RunTree(ops => ops.ListAsync()));
+        Assert.Equal(page.Id, node.PageId);
+        Assert.Null(node.ParentNodeId);
+        Assert.False(node.IsLink);
     }
 
     [Fact]
@@ -275,90 +216,10 @@ public sealed class ContentPagePersistenceTests : IAsyncLifetime
             await RunTree(ops => ops.MoveAsync(siblingNode.Id, null, 0)));
         nodes = await RunTree(ops => ops.ListAsync());
         Assert.Equal(siblingNode.Id, nodes.OrderBy(node => node.Position).First().Id);
+        Assert.Equal([0, 1], nodes.Where(node => node.ParentNodeId is null).Select(node => node.Position).Order());
         Assert.Equal(PageTreeResult.Success,
             await RunTree(ops => ops.MoveAsync(parentNode.Id, siblingNode.Id, 0)));
         Assert.Equal(PageTreeResult.InvalidMove,
             await RunTree(ops => ops.MoveAsync(siblingNode.Id, parentNode.Id, 0)));
-    }
-
-    [Fact]
-    public async Task InterruptedCreationRecoversStagedAndFinalFilesWithoutOverwritingQuarantine()
-    {
-        Directory.CreateDirectory(ContentPath);
-        Directory.CreateDirectory(QuarantinePath);
-        var id = Guid.NewGuid().ToString("N");
-        var final = Path.Combine(ContentPath, id + ".md");
-        var stage = final + ".tmp";
-        await File.WriteAllTextAsync(final, "final");
-        await File.WriteAllTextAsync(stage, "partial");
-        await File.WriteAllTextAsync(Path.Combine(QuarantinePath, Path.GetFileName(final)), "existing");
-        Assert.Empty(await Run(ops => ops.ListAsync()));
-        Assert.False(File.Exists(final));
-        Assert.False(File.Exists(stage));
-        var contents = await Task.WhenAll(Directory.GetFiles(QuarantinePath).Select(path => File.ReadAllTextAsync(path)));
-        Assert.Equal(new[] { "existing", "final", "partial" }, contents.Order().ToArray());
-        Assert.True(logs.Messages.Count(message => message.Contains("Quarantining unreferenced")) >= 2);
-        Assert.Empty(await Run(ops => ops.ListAsync()));
-        Assert.Equal(3, Directory.GetFiles(QuarantinePath).Length);
-    }
-
-    [Fact]
-    public async Task InterruptedUpdateAndDeleteRecoverUnreferencedVersions()
-    {
-        var page = New("recuperation", true);
-        Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page, true)));
-        var oldPath = Assert.Single(Directory.GetFiles(ContentPath, "*.md"));
-        var uncommitted = Path.Combine(ContentPath, Guid.NewGuid().ToString("N") + ".md");
-        await File.WriteAllTextAsync(uncommitted, "nouvelle version non validee");
-        Assert.Equal(page.Markdown, (await Run(ops => ops.FindAsync(page.Id)))!.Markdown);
-
-        Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page with { Markdown = "version validee" }, false)));
-        await File.WriteAllTextAsync(oldPath, page.Markdown);
-        Assert.Equal("version validee", (await Run(ops => ops.FindAsync(page.Id)))!.Markdown);
-        var current = Assert.Single(Directory.GetFiles(ContentPath, "*.md"));
-        var currentContent = await File.ReadAllTextAsync(current);
-        Assert.Equal(PageWriteResult.Success, await Run(ops => ops.DeleteAsync(page.Id, 2)));
-        await File.WriteAllTextAsync(current, currentContent);
-        Assert.Null(await Run(ops => ops.FindAsync(page.Id)));
-        var contents = await Task.WhenAll(Directory.GetFiles(QuarantinePath).Select(path => File.ReadAllTextAsync(path)));
-        Assert.Equal(new[] { page.Markdown, "nouvelle version non validee", "version validee" }.Order().ToArray(), contents.Order().ToArray());
-    }
-
-    [Fact]
-    public async Task QuarantineFailureAndMissingReferencesRemainExplicit()
-    {
-        var page = New("manquant");
-        Assert.Equal(PageWriteResult.Success, await Run(ops => ops.SaveAsync(page, true)));
-        var referenced = Assert.Single(Directory.GetFiles(ContentPath, "*.md"));
-        var orphan = Path.Combine(ContentPath, Guid.NewGuid().ToString("N") + ".md");
-        await File.WriteAllTextAsync(orphan, "orphan");
-        File.Delete(referenced);
-        await Assert.ThrowsAsync<FileNotFoundException>(() => Run(ops => ops.ListAsync()));
-        Assert.True(File.Exists(orphan));
-        await File.WriteAllTextAsync(referenced, page.Markdown);
-        await File.WriteAllTextAsync(QuarantinePath, "not a directory");
-        await Assert.ThrowsAsync<InvalidDataException>(() => Run(ops => ops.ListAsync()));
-        Assert.True(File.Exists(orphan));
-        File.Delete(QuarantinePath);
-        Assert.Single(await Run(ops => ops.ListAsync()));
-        Assert.Equal("orphan", await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(QuarantinePath))));
-    }
-
-    private sealed class CaptureLoggerProvider : ILoggerProvider
-    {
-        public ConcurrentQueue<string> Messages { get; } = new();
-        public ILogger CreateLogger(string categoryName) => new CaptureLogger(Messages);
-        public void Dispose() { }
-
-        private sealed class CaptureLogger(ConcurrentQueue<string> messages) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                if (IsEnabled(logLevel)) messages.Enqueue(formatter(state, exception));
-            }
-        }
     }
 }

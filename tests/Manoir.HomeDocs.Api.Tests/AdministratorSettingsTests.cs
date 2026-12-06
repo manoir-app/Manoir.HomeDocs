@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using MongoDB.Driver;
 using Xunit;
 
 namespace Manoir.HomeDocs.Api.Tests;
@@ -18,7 +18,7 @@ public sealed class AdministratorSettingsTests : IDisposable
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
     }
 
     [Fact]
@@ -84,18 +84,11 @@ public sealed class AdministratorSettingsTests : IDisposable
         using var setPin = await SendAsync(admin, "/api/admin/settings/pin",
             new { currentPassword = InitialPassword, pin = "012345" });
         Assert.Equal(HttpStatusCode.NoContent, setPin.StatusCode);
-        await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString()))
-        {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT PinHash FROM Administrators WHERE Id = 1";
-            var storedHash = (string?)await command.ExecuteScalarAsync();
-            Assert.NotNull(storedHash);
-            Assert.NotEqual("012345", storedHash);
-        }
+        var stored = await TestMongo.Database(root).GetCollection<MongoDB.Bson.BsonDocument>("HomeDocsAdministrators")
+            .Find(MongoDB.Driver.FilterDefinition<MongoDB.Bson.BsonDocument>.Empty).SingleAsync();
+        var storedHash = stored["PinHash"].AsString;
+        Assert.NotEqual("012345", storedHash);
+        Assert.DoesNotContain("012345", stored.ToString());
         profile = await admin.GetFromJsonAsync<JsonElement>("/api/admin/settings/");
         Assert.True(profile.GetProperty("pinConfigured").GetBoolean());
         Assert.DoesNotContain("012345", profile.ToString());
@@ -174,11 +167,6 @@ public sealed class AdministratorSettingsTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

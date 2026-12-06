@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -29,9 +28,8 @@ public sealed class HostingTests : IDisposable
 
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?>
+                new Dictionary<string, string?>(TestMongo.Settings(Path.Combine(root, "data")))
                 {
-                    ["HomeDocs:DataPath"] = Path.Combine(root, "data"),
                     ["Frontend:PublicRoot"] = Path.Combine(root, "public"),
                     ["Frontend:AdminRoot"] = Path.Combine(root, "admin"),
                 })));
@@ -92,14 +90,12 @@ public sealed class HostingTests : IDisposable
     }
 
     [Fact]
-    public async Task CreatesPersistentDirectories()
+    public async Task KeepsOnlyTheDataProtectionKeysOnDisk()
     {
         using var client = factory.CreateClient();
         await client.GetAsync("/health");
-        foreach (var directory in new[] { "database", "content", "media", "themes", "css", "backups", "keys" })
-        {
-            Assert.True(Directory.Exists(Path.Combine(root, "data", directory)));
-        }
+        // Pages, media and settings live in MongoDB: the data directory only holds the keys.
+        Assert.Equal([Path.Combine(root, "data", "keys")], Directory.GetDirectories(Path.Combine(root, "data")));
     }
 
     [Fact]
@@ -119,14 +115,7 @@ public sealed class HostingTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "data", "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root))
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        TestMongo.Drop(Path.Combine(root, "data"));
+        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
     }
 }
