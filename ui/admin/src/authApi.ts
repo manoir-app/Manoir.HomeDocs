@@ -1,3 +1,5 @@
+import { withBase } from './basePath';
+
 /**
  * The administrator is a Manoir user: the Core signs users in and out (cookie shared on the same origin).
  * HomeDocs only reads who is signed in.
@@ -22,7 +24,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 export async function getSession(): Promise<string | null> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/session', {
+    response = await fetch(withBase('/api/admin/auth/session'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });

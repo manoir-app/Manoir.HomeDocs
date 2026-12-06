@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { withBase } from './basePath';
 import { Button, Card } from '@manoir-app/core-admin-ui-kit';
 import '@manoir-app/core-admin-ui-kit/styles.css';
 import { browserLanguage, translate } from './translations';
@@ -301,7 +302,7 @@ export function App() {
             </Button>
             <Button
               variant="secondary"
-              onClick={() => window.open('/', '_blank', 'noopener')}
+              onClick={() => window.open(withBase('/'), '_blank', 'noopener')}
             >
               {t('openManual')}
             </Button>

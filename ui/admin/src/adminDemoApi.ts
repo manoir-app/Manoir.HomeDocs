@@ -1,3 +1,4 @@
+import { withBase } from './basePath';
 export type DemoInstallStatus = 'installed' | 'alreadyInstalled';
 export type DemoInstallFailure = 'sessionExpired' | 'conflict' | 'unavailable';
 
@@ -14,7 +15,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 async function antiforgeryToken(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });
@@ -32,7 +33,7 @@ async function antiforgeryToken(): Promise<string> {
 export async function installDemoData(): Promise<DemoInstallStatus> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/demo/install', {
+    response = await fetch(withBase('/api/admin/demo/install'), {
       method: 'POST',
       cache: 'no-store',
       credentials: 'same-origin',

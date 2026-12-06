@@ -1,3 +1,4 @@
+import { stripBase, withBase } from './basePath';
 import type { AdminSettingsPage } from './AdminSettings';
 
 export type AdminRoute =
@@ -13,7 +14,7 @@ export type AdminRoute =
   | null;
 
 export function adminRouteFromPath(path: string): AdminRoute {
-  const segments = path.split('/');
+  const segments = stripBase(path).split('/');
   if (segments[2] === 'settings') {
     const page = segments[3];
     if (page === 'preferences') return { type: 'settings', page };
@@ -42,7 +43,7 @@ export function adminRouteFromPath(path: string): AdminRoute {
 }
 
 export function adminRoutePath(route: AdminRoute): string {
-  if (!route) return '/admin/';
+  if (!route) return withBase('/admin/');
   if (route.type === 'settings') {
     const page =
       route.page === 'homeAssistant'
@@ -50,15 +51,16 @@ export function adminRoutePath(route: AdminRoute): string {
         : route.page === 'otherIntegrations'
           ? 'integrations'
           : route.page;
-    return `/admin/settings/${page}`;
+    return withBase(`/admin/settings/${page}`);
   }
-  if (route.type === 'content-list') return '/admin/pages';
-  if (route.type === 'content-new') return '/admin/pages/new';
-  if (route.type === 'content-edit') return `/admin/pages/${route.id}`;
-  if (route.type === 'tree') return '/admin/tree';
-  if (route.type === 'contexts') return '/admin/contexts';
-  if (route.type === 'media') return '/admin/media';
-  if (route.type === 'appearance') return '/admin/appearance';
-  if (route.type === 'manual') return '/admin/manual';
-  return '/admin/';
+  if (route.type === 'content-list') return withBase('/admin/pages');
+  if (route.type === 'content-new') return withBase('/admin/pages/new');
+  if (route.type === 'content-edit')
+    return withBase(`/admin/pages/${route.id}`);
+  if (route.type === 'tree') return withBase('/admin/tree');
+  if (route.type === 'contexts') return withBase('/admin/contexts');
+  if (route.type === 'media') return withBase('/admin/media');
+  if (route.type === 'appearance') return withBase('/admin/appearance');
+  if (route.type === 'manual') return withBase('/admin/manual');
+  return withBase('/admin/');
 }

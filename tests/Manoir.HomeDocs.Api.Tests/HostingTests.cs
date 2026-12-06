@@ -81,7 +81,7 @@ public sealed class HostingTests : IDisposable
     public async Task SignedInUsersGetTheAdminInterface()
     {
         using var client = factory.SignedIn();
-        Assert.Equal("admin interface", await client.GetStringAsync("/admin/pages"));
+        Assert.Contains("admin interface", await client.GetStringAsync("/admin/pages"));
     }
 
     [Fact]

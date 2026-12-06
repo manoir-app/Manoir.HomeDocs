@@ -83,3 +83,12 @@ catalog:
             labels:
               en: Settings
               fr-FR: Reglages
+
+deployment:
+  group: home-docs
+  adminUi:
+    # The admin is published under this prefix; the application reads it from MANOIR_ADMINUI_PUBLIC_BASE_PATH
+    # (or the X-Forwarded-Prefix header) and the routes above stay relative to it.
+    pathPrefix: /home-docs
+    service: homedocs
+    port: 8080

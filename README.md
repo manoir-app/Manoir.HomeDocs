@@ -101,6 +101,10 @@ l'API répond 401, ou 403 sans accès à la zone. Les opérations d'écriture ut
 jeton antiforgery. Il n'existe plus de compte, de mot de passe ni d'écran de
 configuration propres à HomeDocs.
 
+## Publication sous un préfixe
+
+Comme les autres interfaces d’administration Manoir, l’administration peut être publiée sous un préfixe (`/home-docs`, déclaré par `deployment.adminUi.pathPrefix` dans `manoir.plugin.yaml`). Le préfixe arrive soit par la variable `MANOIR_ADMINUI_PUBLIC_BASE_PATH` (ou `HomeDocs:PublicBasePath`), que l’API retire alors du chemin, soit par l’en-tête `X-Forwarded-Prefix` d’une passerelle qui l’a déjà retiré. L’API réécrit les liens des ressources de `/admin/` et transmet le préfixe au SPA (`window.__MANOIR_ADMIN_UI_CONFIG__.publicBasePath`), qui préfixe ses routes, ses appels `/api/` et ses liens. Seule l’administration est concernée : le lecteur public reste à la racine de l’origine.
+
 **Sur HTTP, les identifiants et les cookies circulent sans chiffrement.**
 N'utiliser HTTP que sur un réseau de confiance ; sur un réseau non fiable,
 configurer HTTPS de bout en bout et vérifier les paramètres du proxy et de

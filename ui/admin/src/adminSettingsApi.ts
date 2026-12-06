@@ -1,4 +1,5 @@
 import type { Language } from './translations';
+import { withBase } from './basePath';
 
 export interface AdminSettings {
   pinConfigured: boolean;
@@ -21,7 +22,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/settings${path}`, {
+    response = await fetch(withBase(`/api/admin/settings${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -58,7 +59,7 @@ export async function getSettings(): Promise<AdminSettings> {
 async function token(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });

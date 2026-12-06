@@ -62,6 +62,7 @@ builder.Services.AddOptions<KeyManagementOptions>()
     });
 
 var app = builder.Build();
+app.UseHomeDocsPublicBasePath();
 var dataPath = GetDataPath(app.Configuration, app.Environment);
 // The data directory only keeps the data protection keys: everything else lives in MongoDB.
 Directory.CreateDirectory(Path.Combine(dataPath, "keys"));
@@ -111,18 +112,18 @@ app.MapGet("/admin", async (HttpContext context) =>
 {
     if (context.Request.Path.Value?.EndsWith('/') == true)
     {
-        await SendIndex(context, adminRoot);
+        await SendIndex(context, adminRoot, admin: true);
     }
     else
     {
-        await Results.Redirect("/admin/").ExecuteAsync(context);
+        await Results.Redirect(PublicBasePath.Of(context) + "/admin/").ExecuteAsync(context);
     }
 }).RequireAuthorization();
 app.MapFallback("/api/admin/{**path}", () => Results.NotFound()).RequireAuthorization();
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallback("/openapi/{**path}", () => Results.NotFound());
 app.MapFallback("/health/{**path}", () => Results.NotFound());
-app.MapFallback("/admin/{**path:nonfile}", (HttpContext context) => SendIndex(context, adminRoot)).RequireAuthorization();
+app.MapFallback("/admin/{**path:nonfile}", (HttpContext context) => SendIndex(context, adminRoot, admin: true)).RequireAuthorization();
 app.MapFallback("/{**path:nonfile}", (HttpContext context) => SendIndex(context, publicRoot));
 
 app.Run();
@@ -147,7 +148,7 @@ static async Task PublishPluginAsync(WebApplication app)
 static string GetDataPath(IConfiguration configuration, IWebHostEnvironment environment) =>
     Path.GetFullPath(configuration["HomeDocs:DataPath"] ?? "data", environment.ContentRootPath);
 
-static async Task SendIndex(HttpContext context, string root)
+static async Task SendIndex(HttpContext context, string root, bool admin = false)
 {
     var index = Path.Combine(root, "index.html");
     if (!File.Exists(index))
@@ -159,6 +160,11 @@ static async Task SendIndex(HttpContext context, string root)
     }
 
     context.Response.ContentType = "text/html; charset=utf-8";
+    if (admin)
+    {
+        await context.Response.WriteAsync(PublicBasePath.RewriteAdminIndex(await File.ReadAllTextAsync(index), PublicBasePath.Of(context)));
+        return;
+    }
     await context.Response.SendFileAsync(index);
 }
 

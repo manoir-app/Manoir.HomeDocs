@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { browserLanguage } from './translations';
 
-
 function respond(status: number, body?: object): Response {
   return new Response(body ? JSON.stringify(body) : null, {
     status,

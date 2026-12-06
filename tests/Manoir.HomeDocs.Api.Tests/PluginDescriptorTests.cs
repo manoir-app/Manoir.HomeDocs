@@ -38,5 +38,6 @@ public sealed class PluginDescriptorTests
         foreach (var page in contribution.AdminUi!.Pages)
             Assert.Contains($"relativePath: {page.RelativePath}", manifest);
         Assert.Contains($"id: {HomeDocsPluginDescriptorProvider.AdminUiAccessZoneId}", manifest);
+        Assert.Contains("pathPrefix: /home-docs", manifest);
     }
 }

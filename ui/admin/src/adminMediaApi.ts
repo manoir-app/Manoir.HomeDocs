@@ -1,3 +1,4 @@
+import { withBase } from './basePath';
 export interface MediaItem {
   id: string;
   name: string;
@@ -155,7 +156,7 @@ async function fail(response: Response): Promise<never> {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/media${path}`, {
+    response = await fetch(withBase(`/api/admin/media${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -170,7 +171,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
 async function token(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });
