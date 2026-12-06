@@ -6,8 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MaNoir.Core" Version="0.1.128" />
-    <!-- Only used by the one-shot import of a data directory written by the former SQLite storage. -->
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     <ProjectReference Include="..\Manoir.HomeDocs\Manoir.HomeDocs.csproj" />

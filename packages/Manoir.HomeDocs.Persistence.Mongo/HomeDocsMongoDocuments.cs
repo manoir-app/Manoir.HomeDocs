@@ -292,11 +292,3 @@ internal sealed class SearchEntryDocument
     public List<string> Contexts { get; set; } = [];
     public bool Locked { get; set; }
 }
-
-/// <summary>Records one-shot maintenance steps, such as the import of a former SQLite data directory.</summary>
-internal sealed class MaintenanceDocument
-{
-    [BsonId] public string Id { get; set; } = null!;
-    public long DoneAtUnixMilliseconds { get; set; }
-    public string Detail { get; set; } = string.Empty;
-}

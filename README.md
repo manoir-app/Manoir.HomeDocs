@@ -119,14 +119,6 @@ les écritures qui touchent plusieurs documents sont sérialisées dans le proce
 Conserver la base et les clés Data Protection dans les sauvegardes et en limiter
 l'accès : les clés enregistrées sur disque ne sont pas chiffrées par l'application.
 
-Un répertoire de données de l'ancien stockage SQLite (`database/homedocs.db`,
-`content/` et `media/`) est importé une seule fois au premier démarrage, si la base
-Mongo ne contient encore ni compte ni page : identifiants, révisions, arborescence,
-redirections, historique, médias et apparence sont repris, et le répertoire source
-n'est pas modifié. La base SQLite doit être au dernier schéma (sinon, lancer une fois
-la dernière version SQLite de HomeDocs). Le document `sqlite-import` de la collection
-`HomeDocsMaintenance` indique que l'import a eu lieu.
-
 ## Pages Markdown
 
 L'API d'administration `/api/admin/pages` permet de lister, créer, lire,
@@ -342,8 +334,7 @@ Pour lancer l'image publiée avec Compose, remplacer `build` par
 
 Le volume nommé `homedocs-data` est monté sur `/data` et conservé lors d'un
 arrêt ou d'une recréation du conteneur. Il ne contient que le répertoire `keys`
-(clés ASP.NET Data Protection) ; un ancien répertoire de données SQLite qui s'y trouve
-est importé au premier démarrage puis laissé intact. Le fichier Compose démarre aussi un
+(clés ASP.NET Data Protection). Le fichier Compose démarre aussi un
 service `mongodb` (volume `homedocs-mongo`) ; pour utiliser la base de la plateforme,
 retirer ce service et définir `MONGODB_CONNECTIONSTRING`. En développement, `HomeDocs__DataPath` permet de choisir un autre
 répertoire ; par défaut, il est situé dans `apps/Manoir.HomeDocs.Api/data`.
@@ -366,7 +357,7 @@ docker compose config --quiet
 
 Les tests .NET s'exécutent contre MongoDB : celui de `MONGODB_CONNECTIONSTRING` s'il est
 défini, sinon un conteneur `mongo:7.0` démarré par Testcontainers (Docker requis), avec une
-base par test. Ils couvrent notamment l'import depuis SQLite, la concurrence,
+base par test. Ils couvrent notamment la concurrence,
 l'authentification, les refus, la protection PIN, la limitation des tentatives
 et l'installation idempotente des données fictives. Les tests React couvrent
 l'onboarding, l’administration, l’action d’installation explicite, le lecteur

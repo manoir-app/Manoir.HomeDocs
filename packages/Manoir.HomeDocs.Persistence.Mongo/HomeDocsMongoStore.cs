@@ -29,7 +29,6 @@ public sealed class HomeDocsMongoStore
         ProfileSettings = Database.GetCollection<ProfileSettingsDocument>("HomeDocsProfileSettings");
         Devices = Database.GetCollection<DeviceDocument>("HomeDocsDevices");
         SearchEntries = Database.GetCollection<SearchEntryDocument>("HomeDocsSearchEntries");
-        Maintenance = Database.GetCollection<MaintenanceDocument>("HomeDocsMaintenance");
     }
 
     public IMongoDatabase Database { get; }
@@ -52,7 +51,6 @@ public sealed class HomeDocsMongoStore
     internal IMongoCollection<ProfileSettingsDocument> ProfileSettings { get; }
     internal IMongoCollection<DeviceDocument> Devices { get; }
     internal IMongoCollection<SearchEntryDocument> SearchEntries { get; }
-    internal IMongoCollection<MaintenanceDocument> Maintenance { get; }
 
     internal async Task<IDisposable> LockAsync(CancellationToken cancellationToken)
     {

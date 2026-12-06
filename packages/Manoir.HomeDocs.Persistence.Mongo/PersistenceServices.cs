@@ -42,20 +42,16 @@ public static class PersistenceServices
     }
 
     /// <summary>
-    /// Prepares the storage at startup: indexes, the one-shot import of a former SQLite data directory
-    /// (<paramref name="legacyDataPath"/>, when given), the default context, then the derived data
+    /// Prepares the storage at startup: indexes, the default context, then the derived data
     /// (tree placement of every page, search index, history baseline).
     /// </summary>
     public static async Task InitializeHomeDocsAsync(
         this IServiceProvider services,
-        string? legacyDataPath = null,
         CancellationToken cancellationToken = default)
     {
         var store = services.GetRequiredService<HomeDocsMongoStore>();
         var loggerFactory = services.GetRequiredService<ILoggerFactory>();
         await store.EnsureIndexesAsync(cancellationToken);
-        if (legacyDataPath is not null)
-            await new SqliteImport(store, loggerFactory.CreateLogger<SqliteImport>()).RunAsync(legacyDataPath, cancellationToken);
 
         await using var scope = services.CreateAsyncScope();
         await EnsureDefaultContextAsync(scope.ServiceProvider, cancellationToken);

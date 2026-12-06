@@ -101,10 +101,9 @@ builder.Services.AddOptions<KeyManagementOptions>()
 
 var app = builder.Build();
 var dataPath = GetDataPath(app.Configuration, app.Environment);
-// The data directory only keeps the data protection keys. A data directory of the former SQLite storage
-// (database/, content/, media/) is imported into Mongo once, then left untouched.
+// The data directory only keeps the data protection keys: everything else lives in MongoDB.
 Directory.CreateDirectory(Path.Combine(dataPath, "keys"));
-await app.Services.InitializeHomeDocsAsync(dataPath);
+await app.Services.InitializeHomeDocsAsync();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
