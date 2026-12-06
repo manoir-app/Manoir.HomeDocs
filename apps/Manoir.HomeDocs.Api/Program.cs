@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.FileProviders;
 using Manoir.HomeDocs.Persistence.Mongo;
 using Manoir.HomeDocs.Api.Security;
+using Manoir.HomeDocs.Api.Plugin;
 using Manoir.HomeDocs.Operations;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -104,6 +105,7 @@ var dataPath = GetDataPath(app.Configuration, app.Environment);
 // The data directory only keeps the data protection keys: everything else lives in MongoDB.
 Directory.CreateDirectory(Path.Combine(dataPath, "keys"));
 await app.Services.InitializeHomeDocsAsync();
+await PublishPluginAsync(app);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
@@ -165,6 +167,23 @@ app.MapFallback("/admin/{**path:nonfile}", (HttpContext context) => SendIndex(co
 app.MapFallback("/{**path:nonfile}", (HttpContext context) => SendIndex(context, publicRoot));
 
 app.Run();
+
+// Declares the admin pages to the Core so they join the shared "Maison" menu. The manual works without it:
+// a failure is logged and the admin falls back to its own menu. HomeDocs:Plugin:Publish=false turns it off.
+static async Task PublishPluginAsync(WebApplication app)
+{
+    if (!app.Configuration.GetValue("HomeDocs:Plugin:Publish", true)) return;
+    try
+    {
+        var version = typeof(Program).Assembly.GetName().Version?.ToString(3);
+        await new MaNoir.Core.Contributions.PluginRegistrationLogic()
+            .PublishPluginDescriptorAsync(HomeDocsPluginDescriptorProvider.Create(version));
+    }
+    catch (Exception error)
+    {
+        app.Logger.LogWarning(error, "The plugin descriptor could not be published to the Core.");
+    }
+}
 
 static string GetDataPath(IConfiguration configuration, IWebHostEnvironment environment) =>
     Path.GetFullPath(configuration["HomeDocs:DataPath"] ?? "data", environment.ContentRootPath);

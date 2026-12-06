@@ -11,6 +11,7 @@ import '@manoir-app/core-admin-ui-kit/styles.css';
 import { browserLanguage, translate } from './translations';
 import type { Language } from './translations';
 import { AdminSettings } from './AdminSettings';
+import { AdminShell } from './AdminShell';
 import { adminRouteFromPath, adminRoutePath } from './adminRoutes';
 import type { AdminRoute } from './adminRoutes';
 import { AdminContent } from './AdminContent';
@@ -144,188 +145,203 @@ export function App() {
   }
 
   if (state.phase === 'authenticated') {
-    if (adminRoute?.type === 'settings' && adminSettings.state.settings) {
+    const content = (() => {
+      if (adminRoute?.type === 'settings' && adminSettings.state.settings) {
+        return (
+          <AdminSettings
+            page={adminRoute.page}
+            settings={adminSettings.state.settings}
+            language={language}
+            busy={adminSettings.state.busy}
+            error={adminSettings.state.error}
+            notice={adminSettings.state.notice}
+            translate={t}
+            onNavigate={(page) => navigateAdmin({ type: 'settings', page })}
+            onBack={() => navigateAdmin(null)}
+            onLanguageChange={adminSettings.changeLanguage}
+            onAccountChange={adminSettings.changeAccount}
+            onPinChange={adminSettings.changePin}
+          />
+        );
+      }
+      if (
+        adminRoute?.type === 'content-list' ||
+        adminRoute?.type === 'content-new' ||
+        adminRoute?.type === 'content-edit'
+      ) {
+        return (
+          <AdminContent
+            key={
+              adminRoute.type === 'content-edit'
+                ? adminRoute.id
+                : adminRoute.type
+            }
+            route={adminRoute}
+            translate={t}
+            onNavigate={navigateAdmin}
+            onSessionExpired={() => refresh()}
+          />
+        );
+      }
+      if (adminRoute?.type === 'tree') {
+        return (
+          <AdminPageTree
+            translate={t}
+            onNavigate={navigateAdmin}
+            onSessionExpired={() => refresh()}
+          />
+        );
+      }
+      if (adminRoute?.type === 'contexts') {
+        return (
+          <AdminContexts
+            translate={t}
+            onNavigate={navigateAdmin}
+            onSessionExpired={() => refresh()}
+          />
+        );
+      }
+      if (adminRoute?.type === 'media') {
+        return (
+          <AdminMedia
+            translate={t}
+            onNavigate={navigateAdmin}
+            onSessionExpired={() => refresh()}
+          />
+        );
+      }
+      if (adminRoute?.type === 'manual') {
+        return (
+          <AdminManual
+            translate={t}
+            onNavigate={navigateAdmin}
+            onSessionExpired={() => refresh()}
+          />
+        );
+      }
+      if (adminRoute?.type === 'appearance') {
+        return (
+          <AdminAppearance
+            translate={t}
+            onNavigate={navigateAdmin}
+            onSessionExpired={() => refresh()}
+          />
+        );
+      }
+      if (adminRoute?.type === 'settings' && !adminSettings.state.settings) {
+        return (
+          <main className="mn-kit-theme admin-status" role="status">
+            {adminSettings.state.error ? t('unavailable') : t('loading')}
+            {adminSettings.state.error && (
+              <Button onClick={() => void adminSettings.reload()}>
+                {t('retry')}
+              </Button>
+            )}
+          </main>
+        );
+      }
       return (
-        <AdminSettings
-          page={adminRoute.page}
-          settings={adminSettings.state.settings}
-          language={language}
-          busy={adminSettings.state.busy}
-          error={adminSettings.state.error}
-          notice={adminSettings.state.notice}
-          translate={t}
-          onNavigate={(page) => navigateAdmin({ type: 'settings', page })}
-          onBack={() => navigateAdmin(null)}
-          onLanguageChange={adminSettings.changeLanguage}
-          onAccountChange={adminSettings.changeAccount}
-          onPinChange={adminSettings.changePin}
-        />
-      );
-    }
-    if (
-      adminRoute?.type === 'content-list' ||
-      adminRoute?.type === 'content-new' ||
-      adminRoute?.type === 'content-edit'
-    ) {
-      return (
-        <AdminContent
-          key={
-            adminRoute.type === 'content-edit' ? adminRoute.id : adminRoute.type
-          }
-          route={adminRoute}
-          translate={t}
-          onNavigate={navigateAdmin}
-          onSessionExpired={() => refresh()}
-        />
-      );
-    }
-    if (adminRoute?.type === 'tree') {
-      return (
-        <AdminPageTree
-          translate={t}
-          onNavigate={navigateAdmin}
-          onSessionExpired={() => refresh()}
-        />
-      );
-    }
-    if (adminRoute?.type === 'contexts') {
-      return (
-        <AdminContexts
-          translate={t}
-          onNavigate={navigateAdmin}
-          onSessionExpired={() => refresh()}
-        />
-      );
-    }
-    if (adminRoute?.type === 'media') {
-      return (
-        <AdminMedia
-          translate={t}
-          onNavigate={navigateAdmin}
-          onSessionExpired={() => refresh()}
-        />
-      );
-    }
-    if (adminRoute?.type === 'manual') {
-      return (
-        <AdminManual
-          translate={t}
-          onNavigate={navigateAdmin}
-          onSessionExpired={() => refresh()}
-        />
-      );
-    }
-    if (adminRoute?.type === 'appearance') {
-      return (
-        <AdminAppearance
-          translate={t}
-          onNavigate={navigateAdmin}
-          onSessionExpired={() => refresh()}
-        />
-      );
-    }
-    if (adminRoute?.type === 'settings' && !adminSettings.state.settings) {
-      return (
-        <main className="mn-kit-theme admin-status" role="status">
-          {adminSettings.state.error ? t('unavailable') : t('loading')}
-          {adminSettings.state.error && (
-            <Button onClick={() => void adminSettings.reload()}>
-              {t('retry')}
+        <main className="mn-kit-theme admin-home">
+          <header className="admin-home-header">
+            <strong>{t('app')}</strong>
+            {languagePicker}
+          </header>
+          <Card className="admin-home-content">
+            <p>
+              {t('signedIn')} :{' '}
+              {adminSettings.state.settings?.userName ?? state.userName}
+            </p>
+            <h1>{t('admin')}</h1>
+            <p>{t('ready')}</p>
+            {state.notice && <p role="alert">{t(state.notice)}</p>}
+            <section className="demo-install">
+              <h2>{t('demoData')}</h2>
+              <p>{t('demoDescription')}</p>
+              <Button disabled={demoBusy} onClick={() => void installDemo()}>
+                {demoBusy ? t('demoInstalling') : t('installDemo')}
+              </Button>
+              {demoNotice && (
+                <p
+                  role={
+                    demoNotice === 'installed' ||
+                    demoNotice === 'alreadyInstalled'
+                      ? 'status'
+                      : 'alert'
+                  }
+                  aria-live="polite"
+                >
+                  {demoNoticeText}
+                </p>
+              )}
+            </section>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                navigateAdmin({ type: 'settings', page: 'preferences' })
+              }
+            >
+              {t('openSettings')}
             </Button>
-          )}
+            <Button onClick={() => navigateAdmin({ type: 'manual' })}>
+              {t('openManualEditor')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigateAdmin({ type: 'content-list' })}
+            >
+              {t('openContent')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigateAdmin({ type: 'tree' })}
+            >
+              {t('openTree')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigateAdmin({ type: 'contexts' })}
+            >
+              {t('openContexts')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigateAdmin({ type: 'media' })}
+            >
+              {t('openMedia')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => window.open('/', '_blank', 'noopener')}
+            >
+              {t('openManual')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigateAdmin({ type: 'appearance' })}
+            >
+              {t('openAppearance')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={state.busy}
+              onClick={() => void signOut()}
+            >
+              {t('signOut')}
+            </Button>
+          </Card>
         </main>
       );
-    }
+    })();
     return (
-      <main className="mn-kit-theme admin-home">
-        <header className="admin-home-header">
-          <strong>{t('app')}</strong>
-          {languagePicker}
-        </header>
-        <Card className="admin-home-content">
-          <p>
-            {t('signedIn')} :{' '}
-            {adminSettings.state.settings?.userName ?? state.userName}
-          </p>
-          <h1>{t('admin')}</h1>
-          <p>{t('ready')}</p>
-          {state.notice && <p role="alert">{t(state.notice)}</p>}
-          <section className="demo-install">
-            <h2>{t('demoData')}</h2>
-            <p>{t('demoDescription')}</p>
-            <Button disabled={demoBusy} onClick={() => void installDemo()}>
-              {demoBusy ? t('demoInstalling') : t('installDemo')}
-            </Button>
-            {demoNotice && (
-              <p
-                role={
-                  demoNotice === 'installed' ||
-                  demoNotice === 'alreadyInstalled'
-                    ? 'status'
-                    : 'alert'
-                }
-                aria-live="polite"
-              >
-                {demoNoticeText}
-              </p>
-            )}
-          </section>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              navigateAdmin({ type: 'settings', page: 'preferences' })
-            }
-          >
-            {t('openSettings')}
-          </Button>
-          <Button onClick={() => navigateAdmin({ type: 'manual' })}>
-            {t('openManualEditor')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigateAdmin({ type: 'content-list' })}
-          >
-            {t('openContent')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigateAdmin({ type: 'tree' })}
-          >
-            {t('openTree')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigateAdmin({ type: 'contexts' })}
-          >
-            {t('openContexts')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigateAdmin({ type: 'media' })}
-          >
-            {t('openMedia')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => window.open('/', '_blank', 'noopener')}
-          >
-            {t('openManual')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigateAdmin({ type: 'appearance' })}
-          >
-            {t('openAppearance')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={state.busy}
-            onClick={() => void signOut()}
-          >
-            {t('signOut')}
-          </Button>
-        </Card>
-      </main>
+      <AdminShell
+        route={adminRoute}
+        translate={t}
+        onNavigate={navigateAdmin}
+        onSignOut={() => void signOut()}
+        signOutBusy={state.busy}
+      >
+        {content}
+      </AdminShell>
     );
   }
 

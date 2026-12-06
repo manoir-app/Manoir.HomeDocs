@@ -992,3 +992,8 @@ body {
   border: 1px solid currentcolor;
   border-radius: 0.5rem;
 }
+
+.hd-section-tabs {
+  margin-bottom: 1rem;
+  overflow-x: auto;
+}
