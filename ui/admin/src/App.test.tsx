@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { browserLanguage } from './translations';
 
-const password = 'correct horse battery staple';
-
 function respond(status: number, body?: object): Response {
   return new Response(body ? JSON.stringify(body) : null, {
     status,
@@ -59,63 +57,6 @@ describe('administration', () => {
     );
   });
 
-  it('creates an administrator, signs in and signs out', async () => {
-    let initialized = false;
-    let signedIn = false;
-    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
-      if (input.endsWith('/status'))
-        return respond(200, { isInitialized: initialized });
-      if (input.endsWith('/antiforgery'))
-        return respond(200, { token: 'test-token' });
-      if (input.endsWith('/initialize')) {
-        expect(init?.headers).toHaveProperty('X-CSRF-TOKEN', 'test-token');
-        initialized = true;
-        return respond(201);
-      }
-      if (input.endsWith('/login')) {
-        signedIn = true;
-        return respond(204);
-      }
-      if (input.endsWith('/session')) {
-        return signedIn ? respond(200, { userName: 'admin' }) : respond(401);
-      }
-      if (input.endsWith('/logout')) {
-        signedIn = false;
-        return respond(204);
-      }
-      throw new Error(`Unexpected request: ${input}`);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    render(<App />);
-
-    await screen.findByRole('heading', {
-      name: 'Créer le compte administrateur',
-    });
-    fireEvent.change(screen.getByLabelText(/^Nom d’utilisateur/), {
-      target: { value: 'admin' },
-    });
-    fireEvent.change(screen.getByLabelText(/^Mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.change(screen.getByLabelText(/^Confirmer le mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Créer le compte' }));
-
-    await screen.findByRole('heading', { name: 'Connexion' });
-    expect(screen.getByRole('status')).toHaveTextContent('Compte créé');
-    fireEvent.change(screen.getByLabelText(/^Mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
-
-    await screen.findByRole('heading', { name: 'Administration' });
-    expect(screen.getByText('Compte connecté : admin')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
-    await screen.findByRole('heading', { name: 'Connexion' });
-    expect(window.location.pathname).toBe('/admin/login');
-  });
-
   it('installs demo content only after an explicit administrator action', async () => {
     const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
       if (input.endsWith('/status'))
@@ -158,66 +99,64 @@ describe('administration', () => {
     );
   });
 
-  it('rejects mismatched confirmation without sending credentials', async () => {
-    const fetchMock = vi.fn(async () => respond(200, { isInitialized: false }));
-    vi.stubGlobal('fetch', fetchMock);
-    render(<App />);
-
-    await screen.findByRole('heading', {
-      name: 'Créer le compte administrateur',
-    });
-    fireEvent.change(screen.getByLabelText(/^Nom d’utilisateur/), {
-      target: { value: 'admin' },
-    });
-    fireEvent.change(screen.getByLabelText(/^Mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.change(screen.getByLabelText(/^Confirmer le mot de passe/), {
-      target: { value: `${password}x` },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Créer le compte' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Les mots de passe ne correspondent pas.',
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText(/^Mot de passe/)).toHaveValue(password);
-  });
-
-  it('shows login failures and allows switching to English', async () => {
+  it('sends visitors without a session to the Core to sign in', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
-        if (input.endsWith('/status'))
-          return respond(200, { isInitialized: true });
-        if (input.endsWith('/antiforgery'))
-          return respond(200, { token: 'test-token' });
-        return respond(401);
+        if (input.endsWith('/session')) return respond(401);
+        throw new Error(`Unexpected request: ${input}`);
       }),
     );
     render(<App />);
 
-    await screen.findByRole('heading', { name: 'Connexion' });
-    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
-    fireEvent.change(screen.getByLabelText(/^Username/), {
-      target: { value: 'admin' },
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+  });
+
+  it('signs out through the Core and goes back to its sign-in', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input.endsWith('/session'))
+        return respond(200, { userName: 'admin' });
+      if (input.endsWith('/settings/'))
+        return respond(200, { pinConfigured: false, language: 'fr' });
+      if (input.endsWith('/auth/users/logout')) return respond(204);
+      throw new Error(`Unexpected request: ${input}`);
     });
-    fireEvent.change(screen.getByLabelText(/^Password/), {
-      target: { value: password },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    await screen.findByRole('heading', { name: 'Administration' });
+    expect(screen.getByText('Compte connecté : admin')).toBeVisible();
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Se déconnecter' })[0],
+    );
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/platform/api/core/auth/users/logout',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('says so when the account has no access to the manual', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => respond(403)),
+    );
+    render(<App />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Incorrect username or password.',
+      "Votre compte n'a pas accès",
     );
-    expect(document.documentElement.lang).toBe('en');
   });
 
   it('offers retry when the API is unavailable', async () => {
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue(respond(200, { isInitialized: false }));
+      .mockResolvedValue(respond(200, { userName: 'admin' }));
     vi.stubGlobal('fetch', fetchMock);
     render(<App />);
 
@@ -225,116 +164,14 @@ describe('administration', () => {
       'Le service est indisponible',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { name: 'Créer le compte administrateur' }),
-      ).toBeVisible(),
-    );
-  });
-
-  it('handles a setup conflict by switching to sign in', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        if (input.endsWith('/status'))
-          return respond(200, { isInitialized: false });
-        if (input.endsWith('/antiforgery'))
-          return respond(200, { token: 'test-token' });
-        return respond(409);
-      }),
-    );
-    render(<App />);
-
-    await screen.findByRole('heading', {
-      name: 'Créer le compte administrateur',
-    });
-    fireEvent.change(screen.getByLabelText(/^Nom d’utilisateur/), {
-      target: { value: 'admin' },
-    });
-    fireEvent.change(screen.getByLabelText(/^Mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.change(screen.getByLabelText(/^Confirmer le mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Créer le compte' }));
-
-    await screen.findByRole('heading', { name: 'Connexion' });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Un compte administrateur existe déjà.',
-    );
-    expect(screen.getByLabelText(/^Mot de passe/)).toHaveValue('');
-  });
-
-  it('reports throttling without discarding the entered password', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        if (input.endsWith('/status'))
-          return respond(200, { isInitialized: true });
-        if (input.endsWith('/antiforgery'))
-          return respond(200, { token: 'test-token' });
-        return respond(input.endsWith('/session') ? 401 : 429);
-      }),
-    );
-    render(<App />);
-
-    await screen.findByRole('heading', { name: 'Connexion' });
-    fireEvent.change(screen.getByLabelText(/^Nom d’utilisateur/), {
-      target: { value: 'admin' },
-    });
-    fireEvent.change(screen.getByLabelText(/^Mot de passe/), {
-      target: { value: password },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Trop de tentatives.',
-    );
-    expect(screen.getByLabelText(/^Mot de passe/)).toHaveValue(password);
-  });
-
-  it('returns to sign in when the session expires before logout', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        if (input.endsWith('/status'))
-          return respond(200, { isInitialized: true });
-        if (input.endsWith('/session'))
-          return respond(200, { userName: 'admin' });
-        if (input.endsWith('/settings/'))
-          return respond(200, {
-            userName: 'admin',
-            pinConfigured: false,
-            language: 'fr',
-          });
-        if (input.endsWith('/antiforgery'))
-          return respond(200, { token: 'test-token' });
-        return respond(401);
-      }),
-    );
-    render(<App />);
-
     await screen.findByRole('heading', { name: 'Administration' });
-    fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
-    await screen.findByRole('heading', { name: 'Connexion' });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Votre session a expiré.',
-    );
-    expect(window.location.pathname).toBe('/admin/login');
   });
 
-  it('saves the interface language and changes account and PIN from settings', async () => {
-    const settings = {
-      userName: 'admin',
-      pinConfigured: false,
-      language: 'fr',
-    };
+  it('saves the interface language and the PIN from settings', async () => {
+    const settings = { pinConfigured: false, language: 'fr' };
     const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
-      if (input.endsWith('/status'))
-        return respond(200, { isInitialized: true });
       if (input.endsWith('/session'))
-        return respond(200, { userName: settings.userName });
+        return respond(200, { userName: 'admin' });
       if (input.endsWith('/settings/')) return respond(200, settings);
       if (input.endsWith('/antiforgery'))
         return respond(200, { token: 'settings-token' });
@@ -342,17 +179,9 @@ describe('administration', () => {
         settings.language = JSON.parse(String(init?.body)).language;
         return respond(204);
       }
-      if (input.endsWith('/settings/account')) {
-        const body = JSON.parse(String(init?.body));
-        expect(body.currentPassword).toBe(password);
-        expect(body.newPassword).toBe('new-secure-password');
-        settings.userName = body.userName;
-        return respond(204);
-      }
       if (input.endsWith('/settings/pin')) {
         const body = JSON.parse(String(init?.body));
-        expect(body.currentPassword).toBe(password);
-        expect(body.pin).toBe('012345');
+        expect(body).toEqual({ pin: '012345' });
         settings.pinConfigured = true;
         return respond(204);
       }
@@ -375,43 +204,10 @@ describe('administration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'EN' }));
     await waitFor(() => expect(document.documentElement.lang).toBe('en'));
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Home Assistant integration' }),
-    );
-    expect(
-      await screen.findByText('Configuration will be added in HD-16.'),
-    ).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Other integrations' }));
-    expect(
-      await screen.findByText(
-        'Other integrations will be added in a later step.',
-      ),
-    ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Security' }));
-    await screen.findByRole('heading', { name: 'Administrator account' });
+    await screen.findByRole('heading', { name: 'Shared PIN' });
     const field = (id: string) =>
       container.querySelector<HTMLInputElement>(`#${id}`)!;
-    fireEvent.change(field('settings-username'), {
-      target: { value: 'new-admin' },
-    });
-    fireEvent.change(field('settings-current-password'), {
-      target: { value: password },
-    });
-    fireEvent.change(field('settings-new-password'), {
-      target: { value: 'new-secure-password' },
-    });
-    fireEvent.change(field('settings-confirm-password'), {
-      target: { value: 'new-secure-password' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
-    await screen.findByText('Changes saved.');
-    await waitFor(() =>
-      expect(field('settings-username')).toHaveValue('new-admin'),
-    );
-
-    fireEvent.change(field('settings-pin-current-password'), {
-      target: { value: password },
-    });
     fireEvent.change(field('settings-pin'), { target: { value: '012345' } });
     fireEvent.change(field('settings-confirm-pin'), {
       target: { value: '012345' },

@@ -39,6 +39,8 @@ internal static class TestMongo
         return new Dictionary<string, string?>
         {
             ["HomeDocs:DataPath"] = dataPath,
+            ["HomeDocs:Plugin:Publish"] = "false",
+            ["MaNoir:Authentication:UsersJwt:SigningKey"] = TestAuth.SigningKey,
             ["HomeDocs:Mongo:Database"] = DatabaseFor(databaseKey ?? dataPath)
         };
     }

@@ -16,7 +16,7 @@ public sealed class ContentPageApiTests : IDisposable
 
     public ContentPageApiTests()
     {
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        factory = new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
     }
@@ -43,24 +43,7 @@ public sealed class ContentPageApiTests : IDisposable
                 new { title = "Copie", slug = "copie", placement = new { parentNodeId = (Guid?)null } })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/admin/tree/")).StatusCode);
 
-        using var admin = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var authToken = await TokenAsync(admin);
-        using (var setup = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/initialize")
-        {
-            Content = JsonContent.Create(new { userName = "admin", password = "test password long enough" })
-        })
-        {
-            setup.Headers.Add("X-CSRF-TOKEN", authToken);
-            Assert.Equal(HttpStatusCode.Created, (await admin.SendAsync(setup)).StatusCode);
-        }
-        using (var login = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/login")
-        {
-            Content = JsonContent.Create(new { userName = "admin", password = "test password long enough" })
-        })
-        {
-            login.Headers.Add("X-CSRF-TOKEN", await TokenAsync(admin));
-            Assert.Equal(HttpStatusCode.NoContent, (await admin.SendAsync(login)).StatusCode);
-        }
+        using var admin = factory.SignedIn();
 
         using var createContext = await SendAsync(admin, HttpMethod.Post, "/api/admin/contexts/",
             new { id = "invites", name = "Invités", rootNodeId = (Guid?)null });

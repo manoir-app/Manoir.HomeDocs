@@ -48,7 +48,7 @@ public sealed class SearchApiTests : IDisposable
 
     public SearchApiTests()
     {
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        factory = new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
     }
@@ -172,7 +172,7 @@ public sealed class SearchApiTests : IDisposable
         Assert.Single((await SearchAsync(anonymous, "garage")).Results);
 
         // The index is derived data: a new host rebuilds it from the stored pages.
-        using var restarted = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        using var restarted = new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
         using var restartedClient = restarted.CreateClient();
@@ -195,17 +195,7 @@ public sealed class SearchApiTests : IDisposable
         return (await response.Content.ReadFromJsonAsync<PublicSearchResponse>())!;
     }
 
-    private async Task<HttpClient> SignedInAdminAsync()
-    {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        using var setup = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/initialize",
-            new { userName = "admin", password = "test password long enough" });
-        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
-        using var login = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/login",
-            new { userName = "admin", password = "test password long enough" });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-        return client;
-    }
+    private Task<HttpClient> SignedInAdminAsync() => Task.FromResult(factory.SignedIn());
 
     private static async Task CreateContextAsync(HttpClient client, string id, string name)
     {

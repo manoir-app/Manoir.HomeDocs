@@ -17,7 +17,7 @@ public sealed class HomeDocsMongoStore
         Database = string.IsNullOrWhiteSpace(databaseName)
             ? helper.Database
             : helper.Database.Client.GetDatabase(databaseName);
-        Administrators = Database.GetCollection<AdministratorDocument>("HomeDocsAdministrators");
+        Settings = Database.GetCollection<ManualSettingsDocument>("HomeDocsSettings");
         Pages = Database.GetCollection<PageDocument>("HomeDocsPages");
         Redirects = Database.GetCollection<PageRedirectDocument>("HomeDocsPageRedirects");
         TreeNodes = Database.GetCollection<TreeNodeDocument>("HomeDocsTreeNodes");
@@ -39,7 +39,7 @@ public sealed class HomeDocsMongoStore
     /// </summary>
     internal SemaphoreSlim WriteGate { get; } = new(1, 1);
 
-    internal IMongoCollection<AdministratorDocument> Administrators { get; }
+    internal IMongoCollection<ManualSettingsDocument> Settings { get; }
     internal IMongoCollection<PageDocument> Pages { get; }
     internal IMongoCollection<PageRedirectDocument> Redirects { get; }
     internal IMongoCollection<TreeNodeDocument> TreeNodes { get; }

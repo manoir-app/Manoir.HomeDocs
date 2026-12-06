@@ -1,5 +1,10 @@
-export type AuthFailure =
-  'invalid' | 'invalidInput' | 'conflict' | 'throttled' | 'unavailable';
+import { withBase } from './basePath';
+
+/**
+ * The administrator is a Manoir user: the Core signs users in and out (cookie shared on the same origin).
+ * HomeDocs only reads who is signed in.
+ */
+export type AuthFailure = 'forbidden' | 'unavailable';
 
 export class AuthError extends Error {
   constructor(public readonly reason: AuthFailure) {
@@ -7,97 +12,48 @@ export class AuthError extends Error {
   }
 }
 
+/** Where a visitor without a session signs in: the Core administration, at the root of the origin. */
+export const CORE_LOGIN_PATH = '/';
+const CORE_LOGOUT_PATH = '/platform/api/core/auth/users/logout';
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
+/** The signed-in user name, or null when there is no session. */
+export async function getSession(): Promise<string | null> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/auth/${path}`, {
-      ...init,
+    response = await fetch(withBase('/api/admin/auth/session'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });
   } catch {
     throw new AuthError('unavailable');
   }
-
-  if (!response.ok) {
-    if (response.status === 400) throw new AuthError('invalidInput');
-    if (response.status === 401) throw new AuthError('invalid');
-    if (response.status === 409) throw new AuthError('conflict');
-    if (response.status === 429) throw new AuthError('throttled');
-    throw new AuthError('unavailable');
-  }
-  return response;
-}
-
-async function token(): Promise<string> {
-  const response = await request('antiforgery');
+  if (response.status === 401) return null;
+  if (response.status === 403) throw new AuthError('forbidden');
+  if (!response.ok) throw new AuthError('unavailable');
   const data: unknown = await response.json();
-  if (!isObject(data) || typeof data.token !== 'string' || !data.token) {
+  if (!isObject(data) || typeof data.userName !== 'string' || !data.userName) {
     throw new AuthError('unavailable');
   }
-  return data.token;
-}
-
-export async function getSetupStatus(): Promise<boolean> {
-  const response = await request('status');
-  const data: unknown = await response.json();
-  if (!isObject(data) || typeof data.isInitialized !== 'boolean') {
-    throw new AuthError('unavailable');
-  }
-  return data.isInitialized;
-}
-
-export async function getSession(): Promise<string | null> {
-  try {
-    const response = await request('session');
-    const data: unknown = await response.json();
-    if (
-      !isObject(data) ||
-      typeof data.userName !== 'string' ||
-      !data.userName
-    ) {
-      throw new AuthError('unavailable');
-    }
-    return data.userName;
-  } catch (error) {
-    if (error instanceof AuthError && error.reason === 'invalid') return null;
-    throw error;
-  }
-}
-
-async function post(path: string, payload?: object): Promise<void> {
-  const csrf = await token();
-  await request(path, {
-    method: 'POST',
-    headers: {
-      'X-CSRF-TOKEN': csrf,
-      ...(payload ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(payload ? { body: JSON.stringify(payload) } : {}),
-  });
-}
-
-export async function initialize(
-  userName: string,
-  password: string,
-): Promise<void> {
-  await post('initialize', { userName, password });
-}
-
-export async function login(
-  userName: string,
-  password: string,
-): Promise<string> {
-  await post('login', { userName, password });
-  const user = await getSession();
-  if (user === null) throw new AuthError('unavailable');
-  return user;
+  return data.userName;
 }
 
 export async function logout(): Promise<void> {
-  await post('logout');
+  let response: Response;
+  try {
+    response = await fetch(CORE_LOGOUT_PATH, {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new AuthError('unavailable');
+  }
+  // A session that is already gone is as good as a sign-out.
+  if (!response.ok && response.status !== 401) {
+    throw new AuthError('unavailable');
+  }
 }

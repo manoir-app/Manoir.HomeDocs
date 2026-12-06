@@ -1,7 +1,7 @@
 import type { Language } from './translations';
+import { withBase } from './basePath';
 
 export interface AdminSettings {
-  userName: string;
   pinConfigured: boolean;
   language: Language;
 }
@@ -22,7 +22,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/settings${path}`, {
+    response = await fetch(withBase(`/api/admin/settings${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -45,15 +45,12 @@ export async function getSettings(): Promise<AdminSettings> {
   const data: unknown = await response.json();
   if (
     !isObject(data) ||
-    typeof data.userName !== 'string' ||
-    !data.userName ||
     typeof data.pinConfigured !== 'boolean' ||
     (data.language !== 'fr' && data.language !== 'en')
   ) {
     throw new SettingsError('unavailable');
   }
   return {
-    userName: data.userName,
     pinConfigured: data.pinConfigured,
     language: data.language,
   };
@@ -62,7 +59,7 @@ export async function getSettings(): Promise<AdminSettings> {
 async function token(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });
@@ -92,17 +89,6 @@ export async function updateLanguage(language: Language): Promise<void> {
   await update('/language', { language });
 }
 
-export async function updateAccount(
-  currentPassword: string,
-  userName: string,
-  newPassword: string | null,
-): Promise<void> {
-  await update('/account', { currentPassword, userName, newPassword });
-}
-
-export async function updatePin(
-  currentPassword: string,
-  pin: string | null,
-): Promise<void> {
-  await update('/pin', { currentPassword, pin });
+export async function updatePin(pin: string | null): Promise<void> {
+  await update('/pin', { pin });
 }

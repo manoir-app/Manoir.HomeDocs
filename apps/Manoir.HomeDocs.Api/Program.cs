@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.FileProviders;
 using Manoir.HomeDocs.Persistence.Mongo;
 using Manoir.HomeDocs.Api.Security;
+using Manoir.HomeDocs.Api.Plugin;
 using Manoir.HomeDocs.Operations;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using System.Threading.RateLimiting;
 
@@ -19,41 +19,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IPasswordHasher<object>, PasswordHasher<object>>();
 builder.Services.AddSingleton<IPasswordOperations, PasswordOperations>();
 builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.Cookie.Name = "HomeDocs.Admin";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-        options.LoginPath = "/admin/login";
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.SlidingExpiration = true;
-        options.Events.OnRedirectToLogin = context =>
-        {
-            if (context.Request.Path.StartsWithSegments("/api"))
-            {
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            }
-            else
-            {
-                context.Response.Redirect(context.RedirectUri);
-            }
-            return Task.CompletedTask;
-        };
-        options.Events.OnRedirectToAccessDenied = context =>
-        {
-            if (context.Request.Path.StartsWithSegments("/api"))
-            {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            }
-            else
-            {
-                context.Response.Redirect(context.RedirectUri);
-            }
-            return Task.CompletedTask;
-        };
-    })
+builder.Services.AddCoreUserAuthentication();
+builder.Services.AddAuthentication()
     .AddCookie(PublicPinAuthorization.Scheme, options =>
     {
         options.Cookie.Name = "HomeDocs.PublicPin";
@@ -70,14 +37,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         };
     });
 builder.Services.AddSingleton<PublicPinAuthorization>();
-builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("admin-auth", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("admin-sensitive", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -100,10 +62,12 @@ builder.Services.AddOptions<KeyManagementOptions>()
     });
 
 var app = builder.Build();
+app.UseHomeDocsPublicBasePath();
 var dataPath = GetDataPath(app.Configuration, app.Environment);
 // The data directory only keeps the data protection keys: everything else lives in MongoDB.
 Directory.CreateDirectory(Path.Combine(dataPath, "keys"));
 await app.Services.InitializeHomeDocsAsync();
+await PublishPluginAsync(app);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
@@ -144,32 +108,47 @@ app.MapUsageContextEndpoints();
 app.MapMediaEndpoints();
 app.MapAppearanceEndpoints();
 app.MapDemoDataEndpoints();
-app.MapGet("/admin/login", (HttpContext context) => SendIndex(context, adminRoot));
-app.MapGet("/admin/setup", (HttpContext context) => SendIndex(context, adminRoot));
 app.MapGet("/admin", async (HttpContext context) =>
 {
     if (context.Request.Path.Value?.EndsWith('/') == true)
     {
-        await SendIndex(context, adminRoot);
+        await SendIndex(context, adminRoot, admin: true);
     }
     else
     {
-        await Results.Redirect("/admin/").ExecuteAsync(context);
+        await Results.Redirect(PublicBasePath.Of(context) + "/admin/").ExecuteAsync(context);
     }
 }).RequireAuthorization();
 app.MapFallback("/api/admin/{**path}", () => Results.NotFound()).RequireAuthorization();
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallback("/openapi/{**path}", () => Results.NotFound());
 app.MapFallback("/health/{**path}", () => Results.NotFound());
-app.MapFallback("/admin/{**path:nonfile}", (HttpContext context) => SendIndex(context, adminRoot)).RequireAuthorization();
+app.MapFallback("/admin/{**path:nonfile}", (HttpContext context) => SendIndex(context, adminRoot, admin: true)).RequireAuthorization();
 app.MapFallback("/{**path:nonfile}", (HttpContext context) => SendIndex(context, publicRoot));
 
 app.Run();
 
+// Declares the admin pages to the Core so they join the shared "Maison" menu. The manual works without it:
+// a failure is logged and the admin falls back to its own menu. HomeDocs:Plugin:Publish=false turns it off.
+static async Task PublishPluginAsync(WebApplication app)
+{
+    if (!app.Configuration.GetValue("HomeDocs:Plugin:Publish", true)) return;
+    try
+    {
+        var version = typeof(Program).Assembly.GetName().Version?.ToString(3);
+        await new MaNoir.Core.Contributions.PluginRegistrationLogic()
+            .PublishPluginDescriptorAsync(HomeDocsPluginDescriptorProvider.Create(version));
+    }
+    catch (Exception error)
+    {
+        app.Logger.LogWarning(error, "The plugin descriptor could not be published to the Core.");
+    }
+}
+
 static string GetDataPath(IConfiguration configuration, IWebHostEnvironment environment) =>
     Path.GetFullPath(configuration["HomeDocs:DataPath"] ?? "data", environment.ContentRootPath);
 
-static async Task SendIndex(HttpContext context, string root)
+static async Task SendIndex(HttpContext context, string root, bool admin = false)
 {
     var index = Path.Combine(root, "index.html");
     if (!File.Exists(index))
@@ -181,6 +160,11 @@ static async Task SendIndex(HttpContext context, string root)
     }
 
     context.Response.ContentType = "text/html; charset=utf-8";
+    if (admin)
+    {
+        await context.Response.WriteAsync(PublicBasePath.RewriteAdminIndex(await File.ReadAllTextAsync(index), PublicBasePath.Of(context)));
+        return;
+    }
     await context.Response.SendFileAsync(index);
 }
 

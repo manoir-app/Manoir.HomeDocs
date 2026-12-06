@@ -10,6 +10,7 @@ services:
       HomeDocs__DataPath: /data
       # Remove the mongodb service below and point this at the platform database to share it.
       MONGODB_CONNECTIONSTRING: ${MONGODB_CONNECTIONSTRING:-mongodb://mongodb:27017}
+      HOMEAUTOMATION_AUTH_JWT_SIGNING_KEY: ${HOMEAUTOMATION_AUTH_JWT_SIGNING_KEY:?the signing key of the Manoir users JWT, the same as the Core}
     volumes:
       - homedocs-data:/data
     depends_on:

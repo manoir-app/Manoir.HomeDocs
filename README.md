@@ -6,7 +6,7 @@ distinctes : le site public et le back-office.
 
 ## État actuel
 
-Le compte administrateur, la gestion Markdown, l’arborescence et les contextes
+L'administration (utilisateurs Manoir), la gestion Markdown, l’arborescence et les contextes
 sont disponibles. Le lecteur public applique les profils d’affichage et la
 protection des pages par PIN ; une recherche locale (index plein texte calculé par l’application) filtre les
 résultats par contexte, gère synonymes et fautes de frappe, et n’expose jamais
@@ -85,21 +85,25 @@ doivent pas être redirigés vers les pages React.
 
 ## Initialisation et sécurité
 
-Au premier lancement, ouvrir `/admin/`, créer le compte administrateur puis se
-connecter. Le nom est obligatoire et le mot de passe doit comporter entre 12
-et 1 024 caractères. Aucun identifiant ni mot de passe n'est créé par défaut.
-L'initialisation n'est possible qu'une fois, même en cas de requêtes simultanées.
-Protéger l'accès à l'application avant cette première configuration : toute
-personne pouvant y accéder peut créer le premier compte. La récupération ou la
-réinitialisation du compte n'est pas encore implémentée.
+L'administrateur est un utilisateur Manoir : la connexion et la déconnexion
+appartiennent au Core. HomeDocs lit le jeton JWT des utilisateurs (cookie
+`manoir_users_access_token` posé par le Core, ou en-tête `Authorization: Bearer`),
+ce qui suppose que HomeDocs soit servi sur la même origine que le Core. La clé de
+signature est la même que celle du Core : `MaNoir:Authentication:UsersJwt:SigningKey`
+ou la variable `HOMEAUTOMATION_AUTH_JWT_SIGNING_KEY` (au moins 32 caractères ; en
+développement, la clé de développement du Core est utilisée). L'émetteur, l'audience
+et le nom du cookie suivent les mêmes réglages.
 
-Les mots de passe sont stockés sous forme de hash ASP.NET Core Identity. La
-session utilise un cookie HttpOnly, SameSite Strict, avec expiration glissante
-de huit heures. Les opérations sensibles utilisent un jeton antiforgery et les
-tentatives d'initialisation et de connexion sont limitées ensemble à dix par
-minute et par adresse IP, par instance. Après déconnexion, une nouvelle
-authentification est nécessaire. L'interface est disponible en français et en
-anglais ; le choix de langue n'est pas encore conservé.
+Un utilisateur peut administrer le manuel s'il a au moins le niveau Contribuer sur
+la zone d'accès `home-docs.admin-ui` (les administrateurs de la plateforme l'ont
+toujours). Sans session, `/admin/` renvoie vers la page de connexion du Core (`/`) ;
+l'API répond 401, ou 403 sans accès à la zone. Les opérations d'écriture utilisent un
+jeton antiforgery. Il n'existe plus de compte, de mot de passe ni d'écran de
+configuration propres à HomeDocs.
+
+## Publication sous un préfixe
+
+Comme les autres interfaces d’administration Manoir, l’administration peut être publiée sous un préfixe (`/home-docs`, déclaré par `deployment.adminUi.pathPrefix` dans `manoir.plugin.yaml`). Le préfixe arrive soit par la variable `MANOIR_ADMINUI_PUBLIC_BASE_PATH` (ou `HomeDocs:PublicBasePath`), que l’API retire alors du chemin, soit par l’en-tête `X-Forwarded-Prefix` d’une passerelle qui l’a déjà retiré. L’API réécrit les liens des ressources de `/admin/` et transmet le préfixe au SPA (`window.__MANOIR_ADMIN_UI_CONFIG__.publicBasePath`), qui préfixe ses routes, ses appels `/api/` et ses liens. Seule l’administration est concernée : le lecteur public reste à la racine de l’origine.
 
 **Sur HTTP, les identifiants et les cookies circulent sans chiffrement.**
 N'utiliser HTTP que sur un réseau de confiance ; sur un réseau non fiable,
@@ -123,7 +127,7 @@ l'accès : les clés enregistrées sur disque ne sont pas chiffrées par l'appli
 
 L'API d'administration `/api/admin/pages` permet de lister, créer, lire,
 modifier, dupliquer, publier, remettre en brouillon et supprimer les pages.
-Toutes ces opérations exigent une session administrateur ; les écritures exigent
+Toutes ces opérations exigent une session Manoir autorisée ; les écritures exigent
 aussi le jeton antiforgery décrit par `/api/admin/auth/antiforgery`. Les pages
 publiées sont consultables via l’API publique ; les brouillons restent réservés
 à l’administration.
@@ -257,14 +261,11 @@ version initiale de l'historique sont reconstruits à chaque démarrage, et une 
 
 Depuis `/admin/`, ouvrir les paramètres pour accéder aux préférences UI, à la
 sécurité et aux pages d’intégration. Ces pages et leurs API sont réservées à la
-session administrateur. Les préférences (actuellement la langue `fr` ou `en`)
-sont enregistrées avec le compte ; elles prennent priorité sur la langue du
-navigateur. La migration ajoute ces champs sans réinitialiser le compte existant.
+session Manoir autorisée. Les préférences (actuellement la langue `fr` ou `en`)
+sont enregistrées pour tout le manuel ; elles prennent priorité sur la langue du
+navigateur.
 
-La page Sécurité permet de modifier le nom du compte, le mot de passe et le PIN
-commun. Chaque changement demande le mot de passe actuel. Le nouveau mot de passe
-doit contenir de 12 à 1 024 caractères ; laisser ses deux champs vides conserve
-le mot de passe existant. Le PIN est exactement composé de six chiffres ; il
+La page Sécurité permet de modifier le PIN commun du lecteur public. Le PIN est exactement composé de six chiffres ; il
 peut être supprimé depuis la même page. Le PIN est stocké sous forme de hash
 ASP.NET Core Identity et seul son état configuré ou non est renvoyé à l’interface.
 Les modifications sensibles sont limitées à dix requêtes par minute et par

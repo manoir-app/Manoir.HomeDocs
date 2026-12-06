@@ -26,7 +26,7 @@ public sealed class HostingTests : IDisposable
         File.WriteAllText(Path.Combine(root, "public", "api", "unknown"), "not an API response");
         File.WriteAllText(Path.Combine(root, "admin", "assets", "admin.js"), "admin asset");
 
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        factory = new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 new Dictionary<string, string?>(TestMongo.Settings(Path.Combine(root, "data")))
                 {
@@ -38,8 +38,6 @@ public sealed class HostingTests : IDisposable
     [Theory]
     [InlineData("/", "public interface")]
     [InlineData("/some/page", "public interface")]
-    [InlineData("/admin/login", "admin interface")]
-    [InlineData("/admin/setup", "admin interface")]
     [InlineData("/assets/public.js", "public asset")]
     [InlineData("/admin/assets/admin.js", "admin asset")]
     public async Task ServesCorrectInterface(string path, string expected)
@@ -71,20 +69,27 @@ public sealed class HostingTests : IDisposable
     }
 
     [Fact]
-    public async Task AdminRootRedirectsUnauthenticatedUsersToLogin()
+    public async Task AdminRootRedirectsUnauthenticatedUsersToTheCoreLogin()
     {
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         using var response = await client.GetAsync("/admin");
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/admin/login", response.Headers.Location?.AbsolutePath);
+        Assert.Equal("/", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task SignedInUsersGetTheAdminInterface()
+    {
+        using var client = factory.SignedIn();
+        Assert.Contains("admin interface", await client.GetStringAsync("/admin/pages"));
     }
 
     [Fact]
     public async Task MissingInterfaceReturnsAnExplicitError()
     {
         File.Delete(Path.Combine(root, "admin", "index.html"));
-        using var client = factory.CreateClient();
-        using var response = await client.GetAsync("/admin/setup");
+        using var client = factory.SignedIn();
+        using var response = await client.GetAsync("/admin/");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }

@@ -1,3 +1,4 @@
+import { withBase } from './basePath';
 export interface ThemeColors {
   background: string;
   surface: string;
@@ -152,7 +153,7 @@ async function fail(response: Response): Promise<never> {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin${path}`, {
+    response = await fetch(withBase(`/api/admin${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -171,7 +172,7 @@ async function write(
 ): Promise<Response> {
   let tokenResponse: Response;
   try {
-    tokenResponse = await fetch('/api/admin/auth/antiforgery', {
+    tokenResponse = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });

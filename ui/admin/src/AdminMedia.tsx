@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { withBase } from './basePath';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Button, Card, Field, TextField } from '@manoir-app/core-admin-ui-kit';
 import * as api from './adminMediaApi';
@@ -505,7 +506,7 @@ export function AdminMedia({
                       {detail.usages.map((usage) => (
                         <li key={usage.pageId}>
                           <a
-                            href={`/admin/pages/${usage.pageId}`}
+                            href={withBase(`/admin/pages/${usage.pageId}`)}
                             onClick={(event) => {
                               event.preventDefault();
                               onNavigate({

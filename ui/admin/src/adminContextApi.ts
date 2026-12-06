@@ -1,3 +1,4 @@
+import { withBase } from './basePath';
 export interface AdminUsageContext {
   id: string;
   name: string;
@@ -41,7 +42,7 @@ function parseContext(value: unknown): AdminUsageContext {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/contexts${path}`, {
+    response = await fetch(withBase(`/api/admin/contexts${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -63,7 +64,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
 async function token(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });

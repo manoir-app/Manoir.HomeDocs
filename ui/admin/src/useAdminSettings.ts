@@ -76,19 +76,9 @@ export function useAdminSettings(enabled: boolean) {
       (settings) => ({ ...settings, language }),
     );
 
-  const changeAccount = (
-    currentPassword: string,
-    userName: string,
-    newPassword: string | null,
-  ) =>
+  const changePin = (pin: string | null) =>
     run(
-      () => api.updateAccount(currentPassword, userName, newPassword),
-      (settings) => ({ ...settings, userName: userName.trim() }),
-    );
-
-  const changePin = (currentPassword: string, pin: string | null) =>
-    run(
-      () => api.updatePin(currentPassword, pin),
+      () => api.updatePin(pin),
       (settings) => ({
         ...settings,
         pinConfigured: pin !== null,
@@ -105,7 +95,6 @@ export function useAdminSettings(enabled: boolean) {
   return {
     state,
     changeLanguage,
-    changeAccount,
     changePin,
     clearNotice,
     reload: load,

@@ -1,0 +1,94 @@
+apiVersion: manoir/v1
+kind: PluginManifest
+
+# This manifest is the authored source of truth. It must never be deleted.
+# It gets transformed by the external manoir-app/manoir-plugin-action into
+# Manoir.PluginCatalog/plugins/<pluginRoot>/<pluginCategory>/<pluginId>/plugin.yaml.
+
+plugin:
+  pluginRoot: HomeDocs
+  pluginCategory: Core
+  pluginId: home-docs
+  repoUrl: https://github.com/manoir-app/Manoir.HomeDocs
+  displayName: Home manual
+  publisher: MaNoir
+  version: 0.1.0
+  minimumMaNoirVersion: 0.0.0
+
+catalog:
+  # This block only feeds a lightweight "announcedContributions" summary (kind + labels)
+  # in the generated catalog entry. It is NOT parsed by any .NET code. The real admin
+  # navigation contract lives in apps/Manoir.HomeDocs.Api/Plugin/HomeDocsPluginDescriptorProvider.cs
+  # (and the fallback menu in ui/admin/src/AdminShell.tsx); keep the three in sync manually.
+  accessZones:
+    - id: home-docs.admin-ui
+      label:
+        en: Home manual administration
+        fr-FR: Administration du manuel de la maison
+      description:
+        en: Access to the home manual administration pages.
+        fr-FR: Acces aux pages d'administration du manuel de la maison.
+  contributions:
+    - id: home-docs.admin.pages
+      kind: AdminUiPage
+      label:
+        en: Home manual
+        fr-FR: Manuel de la maison
+      description:
+        en: Home manual administration pages.
+        fr-FR: Pages d'administration du manuel de la maison.
+      canCreateInstances: false
+      canInstallMultipleTimes: false
+      tags:
+        - home-docs
+      adminUi:
+        domains:
+          - home
+        accessZoneId: home-docs.admin-ui
+        requiredAccessLevel: Contribute
+        pages:
+          - category: Manual
+            name: Pages
+            relativePath: /admin/pages
+            labels:
+              en: Pages
+              fr-FR: Pages
+          - category: Manual
+            name: Tree
+            relativePath: /admin/tree
+            labels:
+              en: Tree
+              fr-FR: Arborescence
+          - category: Manual
+            name: Contexts
+            relativePath: /admin/contexts
+            labels:
+              en: Contexts
+              fr-FR: Contextes
+          - category: Manual
+            name: Media
+            relativePath: /admin/media
+            labels:
+              en: Media
+              fr-FR: Medias
+          - category: Manual
+            name: Appearance
+            relativePath: /admin/appearance
+            labels:
+              en: Appearance
+              fr-FR: Apparence
+          - category: Manual
+            name: Settings
+            relativePath: /admin/settings/preferences
+            labels:
+              en: Settings
+              fr-FR: Reglages
+
+deployment:
+  group: home-docs
+  adminUi:
+    # The admin is published under this prefix; the application reads it from MANOIR_ADMINUI_PUBLIC_BASE_PATH
+    # (or the X-Forwarded-Prefix header) and the routes above stay relative to it.
+    pathPrefix: /home-docs
+    service: homedocs
+    port: 8080

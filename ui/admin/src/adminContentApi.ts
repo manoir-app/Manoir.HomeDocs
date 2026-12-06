@@ -1,3 +1,4 @@
+import { withBase } from './basePath';
 export interface ContentPage {
   id: string;
   title: string;
@@ -69,7 +70,7 @@ function parsePage(value: unknown): ContentPage {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/pages${path}`, {
+    response = await fetch(withBase(`/api/admin/pages${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -91,7 +92,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
 async function token(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });

@@ -51,7 +51,7 @@ public sealed class MediaApiTests : IDisposable
     public MediaApiTests() => factory = CreateFactory();
 
     private WebApplicationFactory<Program> CreateFactory() =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
 
@@ -242,17 +242,7 @@ public sealed class MediaApiTests : IDisposable
     private static async Task<AdminMediaItem[]> ListAsync(HttpClient client, string query) =>
         (await client.GetFromJsonAsync<AdminMediaItem[]>("/api/admin/media/" + query))!;
 
-    private async Task<HttpClient> SignedInAdminAsync()
-    {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        using var setup = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/initialize",
-            JsonContent.Create(new { userName = "admin", password = "test password long enough" }));
-        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
-        using var login = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/login",
-            JsonContent.Create(new { userName = "admin", password = "test password long enough" }));
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-        return client;
-    }
+    private Task<HttpClient> SignedInAdminAsync() => Task.FromResult(factory.SignedIn());
 
     private static async Task CreateContextAsync(HttpClient client, string id)
     {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { withBase } from './basePath';
 import { Button } from '@manoir-app/core-admin-ui-kit';
 import * as api from './adminHistoryApi';
 import type { LinkReport, Version, VersionSummary } from './adminHistoryApi';
@@ -257,7 +258,7 @@ export function PageLinksPanel({
                       {' '}
                       →{' '}
                       <a
-                        href={`/admin/pages/${link.targetId}`}
+                        href={withBase(`/admin/pages/${link.targetId}`)}
                         onClick={open(link.targetId)}
                       >
                         {link.targetTitle}
@@ -278,7 +279,7 @@ export function PageLinksPanel({
               {report.incoming.map((link) => (
                 <li key={link.pageId}>
                   <a
-                    href={`/admin/pages/${link.pageId}`}
+                    href={withBase(`/admin/pages/${link.pageId}`)}
                     onClick={open(link.pageId)}
                   >
                     {link.title}

@@ -1,3 +1,4 @@
+import { withBase } from './basePath';
 export interface VersionSummary {
   revision: number;
   event: string;
@@ -157,7 +158,7 @@ function parseLinkReport(value: unknown): LinkReport {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`/api/admin/pages${path}`, {
+    response = await fetch(withBase(`/api/admin/pages${path}`), {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
@@ -178,7 +179,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
 async function token(): Promise<string> {
   let response: Response;
   try {
-    response = await fetch('/api/admin/auth/antiforgery', {
+    response = await fetch(withBase('/api/admin/auth/antiforgery'), {
       cache: 'no-store',
       credentials: 'same-origin',
     });
