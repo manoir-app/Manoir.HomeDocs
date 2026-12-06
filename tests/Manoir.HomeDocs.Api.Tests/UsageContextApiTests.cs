@@ -15,7 +15,7 @@ public sealed class UsageContextApiTests : IDisposable
 
     public UsageContextApiTests()
     {
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        factory = new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
     }
@@ -232,14 +232,10 @@ public sealed class UsageContextApiTests : IDisposable
         return id;
     }
 
-    private async Task InitializeAndSignInAsync(HttpClient client)
+    private Task InitializeAndSignInAsync(HttpClient client)
     {
-        using var setup = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/initialize",
-            new { userName = "admin", password = "test password long enough" });
-        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
-        using var login = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/login",
-            new { userName = "admin", password = "test password long enough" });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", TestAuth.Token());
+        return Task.CompletedTask;
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body)
@@ -267,7 +263,7 @@ public sealed class DefaultContextTests : IDisposable
     private readonly WebApplicationFactory<Program> factory;
 
     public DefaultContextTests() =>
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        factory = new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
 

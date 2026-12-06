@@ -45,7 +45,7 @@ catalog:
         domains:
           - home
         accessZoneId: home-docs.admin-ui
-        requiredAccessLevel: Read
+        requiredAccessLevel: Contribute
         pages:
           - category: Manual
             name: Pages

@@ -109,14 +109,14 @@ public static class UsageContextEndpoints
     private static async Task<IResult> VerifyPinAsync(
         PinRequest request,
         UsageContextLogic contexts,
-        Manoir.HomeDocs.Logic.AdministratorLogic administrator,
+        Manoir.HomeDocs.Logic.ManualSettingsLogic settings,
         PublicPinAuthorization pinAuthorization,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!await contexts.IsKnownInvocationAsync(request.Context, request.Profile, request.Device, cancellationToken))
             return Results.NotFound();
-        if (!await administrator.VerifyPinAsync(request.Pin, cancellationToken))
+        if (!await settings.VerifyPinAsync(request.Pin, cancellationToken))
             return Results.Unauthorized();
         await pinAuthorization.GrantAsync(httpContext, request.Context!);
         return Results.NoContent();

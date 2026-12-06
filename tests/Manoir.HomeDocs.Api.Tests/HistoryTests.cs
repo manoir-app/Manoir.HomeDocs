@@ -41,7 +41,7 @@ public sealed class HistoryApiTests : IDisposable
     public HistoryApiTests() => factory = CreateFactory();
 
     private WebApplicationFactory<Program> CreateFactory() =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        new HomeDocsFactory().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 TestMongo.Settings(root))));
 
@@ -173,29 +173,9 @@ public sealed class HistoryApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
-    private async Task<HttpClient> SignedInAdminAsync()
-    {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        using var setup = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/initialize",
-            new { userName = "admin", password = "test password long enough" });
-        Assert.Equal(HttpStatusCode.Created, setup.StatusCode);
-        await LoginAsync(client);
-        return client;
-    }
+    private Task<HttpClient> SignedInAdminAsync() => Task.FromResult(factory.SignedIn());
 
-    private async Task<HttpClient> SignedInAgainAsync()
-    {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        await LoginAsync(client);
-        return client;
-    }
-
-    private static async Task LoginAsync(HttpClient client)
-    {
-        using var login = await SendAsync(client, HttpMethod.Post, "/api/admin/auth/login",
-            new { userName = "admin", password = "test password long enough" });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-    }
+    private Task<HttpClient> SignedInAgainAsync() => Task.FromResult(factory.SignedIn());
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? body)
     {

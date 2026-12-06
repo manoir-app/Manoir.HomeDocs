@@ -7,14 +7,11 @@ namespace Manoir.HomeDocs.Persistence.Mongo;
 // Stored shapes. They stay internal so that the contracts never carry storage concerns. Times are stored
 // as Unix milliseconds: they sort and compare in queries whatever serializer the host registers.
 
-internal sealed class AdministratorDocument
+internal sealed class ManualSettingsDocument
 {
     public const int SingletonId = 1;
 
     [BsonId] public int Id { get; set; } = SingletonId;
-    public string UserName { get; set; } = null!;
-    public string NormalizedUserName { get; set; } = null!;
-    public string PasswordHash { get; set; } = null!;
     public string? PinHash { get; set; }
     public string Language { get; set; } = "fr";
     public long Revision { get; set; } = 1;

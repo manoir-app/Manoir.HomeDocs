@@ -1,12 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import {
-  Button,
-  Card,
-  Field,
-  LoginPage,
-  TextField,
-} from '@manoir-app/core-admin-ui-kit';
+import { Button, Card } from '@manoir-app/core-admin-ui-kit';
 import '@manoir-app/core-admin-ui-kit/styles.css';
 import { browserLanguage, translate } from './translations';
 import type { Language } from './translations';
@@ -28,10 +21,7 @@ import './app.css';
 export function App() {
   const [languageOverride, setLanguageOverride] =
     useState<Language>(browserLanguage);
-  const [userName, setUserName] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
-  const { state, refresh, submit, signOut } = useAdminAuth();
+  const { state, refresh, signOut } = useAdminAuth();
   const adminSettings = useAdminSettings(state.phase === 'authenticated');
   const [adminRoute, setAdminRoute] = useState<AdminRoute>(() =>
     adminRouteFromPath(window.location.pathname),
@@ -138,7 +128,9 @@ export function App() {
   if (state.phase === 'error') {
     return (
       <main className="mn-kit-theme admin-status">
-        <p role="alert">{t('unavailable')}</p>
+        <p role="alert">
+          {t(state.notice === 'forbidden' ? 'noAccess' : 'unavailable')}
+        </p>
         <Button onClick={() => void refresh()}>{t('retry')}</Button>
       </main>
     );
@@ -159,7 +151,6 @@ export function App() {
             onNavigate={(page) => navigateAdmin({ type: 'settings', page })}
             onBack={() => navigateAdmin(null)}
             onLanguageChange={adminSettings.changeLanguage}
-            onAccountChange={adminSettings.changeAccount}
             onPinChange={adminSettings.changePin}
           />
         );
@@ -248,12 +239,11 @@ export function App() {
           </header>
           <Card className="admin-home-content">
             <p>
-              {t('signedIn')} :{' '}
-              {adminSettings.state.settings?.userName ?? state.userName}
+              {t('signedIn')} : {state.userName}
             </p>
             <h1>{t('admin')}</h1>
             <p>{t('ready')}</p>
-            {state.notice && <p role="alert">{t(state.notice)}</p>}
+            {state.notice && <p role="alert">{t('unavailable')}</p>}
             <section className="demo-install">
               <h2>{t('demoData')}</h2>
               <p>{t('demoDescription')}</p>
@@ -345,91 +335,5 @@ export function App() {
     );
   }
 
-  const isSetup = state.phase === 'setup';
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void submit(userName, password, confirmation).then((succeeded) => {
-      if (succeeded) {
-        setPassword('');
-        setConfirmation('');
-      }
-    });
-  };
-
-  return (
-    <main className="mn-kit-theme admin-auth">
-      <LoginPage
-        topBarBrand={t('app')}
-        topBarStatus={languagePicker}
-        heroEyebrow={t('admin')}
-        heroTitle={<h1>{t('hero')}</h1>}
-        heroDescription={t('heroDescription')}
-        panelTitle={<h2>{t(isSetup ? 'setupTitle' : 'loginTitle')}</h2>}
-        panelDescription={t(isSetup ? 'setupDescription' : 'loginDescription')}
-      >
-        <form className="auth-form" onSubmit={onSubmit}>
-          <Field htmlFor="admin-user" label={t('userName')} required>
-            <TextField
-              id="admin-user"
-              name="username"
-              autoComplete="username"
-              maxLength={128}
-              required
-              value={userName}
-              onChange={(event) => setUserName(event.target.value)}
-            />
-          </Field>
-          <Field htmlFor="admin-password" label={t('password')} required>
-            <TextField
-              id="admin-password"
-              name="password"
-              type="password"
-              autoComplete={isSetup ? 'new-password' : 'current-password'}
-              minLength={12}
-              maxLength={1024}
-              aria-describedby={isSetup ? 'password-hint' : undefined}
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
-          {isSetup && (
-            <>
-              <p className="auth-hint" id="password-hint">
-                {t('passwordHint')}
-              </p>
-              <Field
-                htmlFor="admin-confirmation"
-                label={t('confirmation')}
-                required
-              >
-                <TextField
-                  id="admin-confirmation"
-                  name="confirmation"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={1024}
-                  required
-                  value={confirmation}
-                  onChange={(event) => setConfirmation(event.target.value)}
-                />
-              </Field>
-            </>
-          )}
-          {state.notice && (
-            <p
-              className="auth-notice"
-              role={state.notice === 'setupComplete' ? 'status' : 'alert'}
-            >
-              {t(state.notice)}
-            </p>
-          )}
-          <Button type="submit" size="lg" disabled={state.busy}>
-            {t(state.busy ? 'signingIn' : isSetup ? 'create' : 'signIn')}
-          </Button>
-        </form>
-      </LoginPage>
-    </main>
-  );
+  return null;
 }

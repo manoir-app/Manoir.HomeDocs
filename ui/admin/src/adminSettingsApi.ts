@@ -1,7 +1,6 @@
 import type { Language } from './translations';
 
 export interface AdminSettings {
-  userName: string;
   pinConfigured: boolean;
   language: Language;
 }
@@ -45,15 +44,12 @@ export async function getSettings(): Promise<AdminSettings> {
   const data: unknown = await response.json();
   if (
     !isObject(data) ||
-    typeof data.userName !== 'string' ||
-    !data.userName ||
     typeof data.pinConfigured !== 'boolean' ||
     (data.language !== 'fr' && data.language !== 'en')
   ) {
     throw new SettingsError('unavailable');
   }
   return {
-    userName: data.userName,
     pinConfigured: data.pinConfigured,
     language: data.language,
   };
@@ -92,17 +88,6 @@ export async function updateLanguage(language: Language): Promise<void> {
   await update('/language', { language });
 }
 
-export async function updateAccount(
-  currentPassword: string,
-  userName: string,
-  newPassword: string | null,
-): Promise<void> {
-  await update('/account', { currentPassword, userName, newPassword });
-}
-
-export async function updatePin(
-  currentPassword: string,
-  pin: string | null,
-): Promise<void> {
-  await update('/pin', { currentPassword, pin });
+export async function updatePin(pin: string | null): Promise<void> {
+  await update('/pin', { pin });
 }

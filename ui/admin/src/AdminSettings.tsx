@@ -19,15 +19,7 @@ interface Props {
   onNavigate: (page: AdminSettingsPage) => void;
   onBack: () => void;
   onLanguageChange: (language: Language) => Promise<boolean>;
-  onAccountChange: (
-    currentPassword: string,
-    userName: string,
-    newPassword: string | null,
-  ) => Promise<boolean>;
-  onPinChange: (
-    currentPassword: string,
-    pin: string | null,
-  ) => Promise<boolean>;
+  onPinChange: (pin: string | null) => Promise<boolean>;
 }
 
 export function AdminSettings({
@@ -41,7 +33,6 @@ export function AdminSettings({
   onNavigate,
   onBack,
   onLanguageChange,
-  onAccountChange,
   onPinChange,
 }: Props) {
   const pages: { id: AdminSettingsPage; label: TranslationKey }[] = [
@@ -96,11 +87,9 @@ export function AdminSettings({
           )}
           {page === 'security' && (
             <Security
-              key={settings.userName}
               settings={settings}
               busy={busy}
               t={t}
-              onAccountChange={onAccountChange}
               onPinChange={onPinChange}
             />
           )}
@@ -163,42 +152,16 @@ function Security({
   settings,
   busy,
   t,
-  onAccountChange,
   onPinChange,
 }: {
   settings: AdminSettings;
   busy: boolean;
   t: (key: TranslationKey) => string;
-  onAccountChange: Props['onAccountChange'];
   onPinChange: Props['onPinChange'];
 }) {
-  const [userName, setUserName] = useState(settings.userName);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [accountError, setAccountError] = useState<'passwordMismatch'>();
-  const [pinCurrentPassword, setPinCurrentPassword] = useState('');
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinError, setPinError] = useState<'pinMismatch'>();
-
-  const saveAccount = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (newPassword !== confirmPassword) {
-      setAccountError('passwordMismatch');
-      return;
-    }
-    setAccountError(undefined);
-    void onAccountChange(currentPassword, userName, newPassword || null).then(
-      (success) => {
-        if (success) {
-          setCurrentPassword('');
-          setNewPassword('');
-          setConfirmPassword('');
-        }
-      },
-    );
-  };
 
   const savePin = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -207,9 +170,8 @@ function Security({
       return;
     }
     setPinError(undefined);
-    void onPinChange(pinCurrentPassword, pin).then((success) => {
+    void onPinChange(pin).then((success) => {
       if (success) {
-        setPinCurrentPassword('');
         setPin('');
         setConfirmPin('');
       }
@@ -218,9 +180,8 @@ function Security({
 
   const removePin = () => {
     setPinError(undefined);
-    void onPinChange(pinCurrentPassword, null).then((success) => {
+    void onPinChange(null).then((success) => {
       if (success) {
-        setPinCurrentPassword('');
         setPin('');
         setConfirmPin('');
       }
@@ -230,88 +191,12 @@ function Security({
   return (
     <div className="settings-forms">
       <Card className="settings-card">
-        <h3>{t('account')}</h3>
-        <form className="auth-form" onSubmit={saveAccount}>
-          <Field
-            htmlFor="settings-username"
-            label={t('currentUserName')}
-            required
-          >
-            <TextField
-              id="settings-username"
-              autoComplete="username"
-              maxLength={128}
-              required
-              value={userName}
-              onChange={(event) => setUserName(event.target.value)}
-            />
-          </Field>
-          <Field
-            htmlFor="settings-current-password"
-            label={t('currentPassword')}
-            required
-          >
-            <TextField
-              id="settings-current-password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-            />
-          </Field>
-          <Field htmlFor="settings-new-password" label={t('newPassword')}>
-            <TextField
-              id="settings-new-password"
-              type="password"
-              autoComplete="new-password"
-              minLength={12}
-              maxLength={1024}
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-            />
-          </Field>
-          <Field
-            htmlFor="settings-confirm-password"
-            label={t('confirmNewPassword')}
-          >
-            <TextField
-              id="settings-confirm-password"
-              type="password"
-              autoComplete="new-password"
-              minLength={12}
-              maxLength={1024}
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-            />
-          </Field>
-          {accountError && <p role="alert">{t(accountError)}</p>}
-          <Button type="submit" disabled={busy}>
-            {t('save')}
-          </Button>
-        </form>
-      </Card>
-      <Card className="settings-card">
         <h3>{t('pinTitle')}</h3>
         <p>
           {t(settings.pinConfigured ? 'pinConfigured' : 'pinNotConfigured')}
         </p>
         <p>{t('pinDescription')}</p>
         <form className="auth-form" onSubmit={savePin}>
-          <Field
-            htmlFor="settings-pin-current-password"
-            label={t('currentPassword')}
-            required
-          >
-            <TextField
-              id="settings-pin-current-password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={pinCurrentPassword}
-              onChange={(event) => setPinCurrentPassword(event.target.value)}
-            />
-          </Field>
           <Field htmlFor="settings-pin" label={t('pin')} required>
             <TextField
               id="settings-pin"

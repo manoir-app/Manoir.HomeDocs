@@ -17,7 +17,7 @@ public static class PersistenceServices
     {
         services.AddLogging();
         services.AddSingleton(provider => new HomeDocsMongoStore(databaseName(provider)));
-        services.AddScoped<IAdministratorOperations, AdministratorMongoOperations>();
+        services.AddScoped<IManualSettingsOperations, ManualSettingsMongoOperations>();
         services.AddScoped<IContentPageOperations, ContentPageMongoOperations>();
         services.AddScoped<IPageTreeOperations, PageTreeMongoOperations>();
         services.AddScoped<ISearchOperations, SearchMongoOperations>();
@@ -35,8 +35,7 @@ public static class PersistenceServices
         services.AddScoped<UsageContextLogic>();
         services.AddScoped<AppearanceLogic>();
         services.AddScoped<ContentPageLogic>();
-        services.AddScoped<SetupLogic>();
-        services.AddScoped<AdministratorLogic>();
+        services.AddScoped<ManualSettingsLogic>();
         services.AddScoped<DemoDataLogic>();
         return services;
     }

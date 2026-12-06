@@ -34,10 +34,11 @@ public static class MediaEndpoints
             string? device,
             MediaLogic logic,
             PublicPinAuthorization pinAuthorization,
+            IHomeDocsAccess access,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            var isAdministrator = httpContext.User.Identity?.IsAuthenticated == true;
+            var isAdministrator = await access.IsAdministratorAsync(httpContext.User, cancellationToken);
             var authorized = context is not null && await pinAuthorization.HasContextGrantAsync(httpContext, context);
             var resolution = await logic.OpenPublicAsync(id, context, profile, device, authorized, isAdministrator, cancellationToken);
             switch (resolution.Result)

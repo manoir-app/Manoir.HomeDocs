@@ -6,7 +6,6 @@ using Manoir.HomeDocs.Persistence.Mongo;
 using Manoir.HomeDocs.Api.Security;
 using Manoir.HomeDocs.Api.Plugin;
 using Manoir.HomeDocs.Operations;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using System.Threading.RateLimiting;
 
@@ -20,41 +19,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IPasswordHasher<object>, PasswordHasher<object>>();
 builder.Services.AddSingleton<IPasswordOperations, PasswordOperations>();
 builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.Cookie.Name = "HomeDocs.Admin";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-        options.LoginPath = "/admin/login";
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.SlidingExpiration = true;
-        options.Events.OnRedirectToLogin = context =>
-        {
-            if (context.Request.Path.StartsWithSegments("/api"))
-            {
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            }
-            else
-            {
-                context.Response.Redirect(context.RedirectUri);
-            }
-            return Task.CompletedTask;
-        };
-        options.Events.OnRedirectToAccessDenied = context =>
-        {
-            if (context.Request.Path.StartsWithSegments("/api"))
-            {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            }
-            else
-            {
-                context.Response.Redirect(context.RedirectUri);
-            }
-            return Task.CompletedTask;
-        };
-    })
+builder.Services.AddCoreUserAuthentication();
+builder.Services.AddAuthentication()
     .AddCookie(PublicPinAuthorization.Scheme, options =>
     {
         options.Cookie.Name = "HomeDocs.PublicPin";
@@ -71,14 +37,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         };
     });
 builder.Services.AddSingleton<PublicPinAuthorization>();
-builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("admin-auth", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("admin-sensitive", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -146,8 +107,6 @@ app.MapUsageContextEndpoints();
 app.MapMediaEndpoints();
 app.MapAppearanceEndpoints();
 app.MapDemoDataEndpoints();
-app.MapGet("/admin/login", (HttpContext context) => SendIndex(context, adminRoot));
-app.MapGet("/admin/setup", (HttpContext context) => SendIndex(context, adminRoot));
 app.MapGet("/admin", async (HttpContext context) =>
 {
     if (context.Request.Path.Value?.EndsWith('/') == true)

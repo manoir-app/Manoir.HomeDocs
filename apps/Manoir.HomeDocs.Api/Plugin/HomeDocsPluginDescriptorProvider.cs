@@ -52,7 +52,7 @@ public static class HomeDocsPluginDescriptorProvider
                     {
                         Domains = [HomeDomain],
                         AccessZoneId = AdminUiAccessZoneId,
-                        RequiredAccessLevel = AccessLevel.Read,
+                        RequiredAccessLevel = AccessLevel.Contribute,
                         Pages =
                         [
                             Page("Pages", "/admin/pages", "Pages", "Pages"),

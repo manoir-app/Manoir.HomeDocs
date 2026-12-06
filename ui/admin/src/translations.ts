@@ -92,6 +92,8 @@ const translations = {
     openContexts: 'Gérer les contextes',
     openMedia: 'Gérer les médias',
     menuGuide: 'Manuel',
+    noAccess:
+      "Votre compte n'a pas accès à l'administration du manuel de la maison.",
     menuPages: 'Pages',
     menuTree: 'Arborescence',
     menuContexts: 'Contextes',
@@ -518,6 +520,7 @@ const translations = {
     openContexts: 'Manage contexts',
     openMedia: 'Manage media',
     menuGuide: 'Manual',
+    noAccess: 'Your account cannot administer the home manual.',
     menuPages: 'Pages',
     menuTree: 'Tree',
     menuContexts: 'Contexts',

@@ -40,6 +40,7 @@ internal static class TestMongo
         {
             ["HomeDocs:DataPath"] = dataPath,
             ["HomeDocs:Plugin:Publish"] = "false",
+            ["MaNoir:Authentication:UsersJwt:SigningKey"] = TestAuth.SigningKey,
             ["HomeDocs:Mongo:Database"] = DatabaseFor(databaseKey ?? dataPath)
         };
     }
