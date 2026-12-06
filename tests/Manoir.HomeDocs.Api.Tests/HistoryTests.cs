@@ -4,7 +4,6 @@ using System.Text.Json;
 using Manoir.HomeDocs.Contracts;
 using Manoir.HomeDocs.Logic;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -44,7 +43,7 @@ public sealed class HistoryApiTests : IDisposable
     private WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
 
     [Fact]
     public async Task EveryWriteRecordsAVersionAndAnyVersionCanBeRestoredWithoutBreakingTheSlug()
@@ -103,17 +102,7 @@ public sealed class HistoryApiTests : IDisposable
         using var admin = await SignedInAdminAsync();
         var id = await CreatePageAsync(admin, new ContentPageInput("Ancienne", "ancienne", "page", [], false, "# Ancienne"));
         factory.Dispose();
-        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString()))
-        {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM \"ContentPageVersions\"";
-            command.ExecuteNonQuery();
-        }
-        SqliteConnection.ClearAllPools();
+        TestMongo.Database(root).DropCollection("HomeDocsPageVersions");
 
         factory = CreateFactory();
         using var restarted = await SignedInAgainAsync();
@@ -222,7 +211,6 @@ public sealed class HistoryApiTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        SqliteConnection.ClearAllPools();
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

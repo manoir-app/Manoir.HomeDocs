@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -25,9 +24,8 @@ public sealed class AdministratorAuthenticationTests : IDisposable
     private WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?>
+                new Dictionary<string, string?>(TestMongo.Settings(Path.Combine(root, "data")))
                 {
-                    ["HomeDocs:DataPath"] = Path.Combine(root, "data"),
                     ["Frontend:AdminRoot"] = Path.Combine(root, "admin")
                 })));
 
@@ -156,14 +154,7 @@ public sealed class AdministratorAuthenticationTests : IDisposable
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "data", "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root))
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        TestMongo.Drop(Path.Combine(root, "data"));
+        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
     }
 }

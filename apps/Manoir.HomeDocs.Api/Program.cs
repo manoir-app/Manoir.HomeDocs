@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.FileProviders;
-using Manoir.HomeDocs.Persistence.Sqlite;
+using Manoir.HomeDocs.Persistence.Mongo;
 using Manoir.HomeDocs.Api.Security;
 using Manoir.HomeDocs.Operations;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -87,8 +87,9 @@ builder.Services.AddRateLimiter(options =>
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
-builder.Services.AddHomeDocsSqlite(provider =>
-    Path.Combine(GetDataPath(provider.GetRequiredService<IConfiguration>(), provider.GetRequiredService<IWebHostEnvironment>()), "database", "homedocs.db"));
+// MongoDB connection: MONGODB_CONNECTIONSTRING (or MONGODB_SERVICE_HOST and MONGODB_SERVICE_PORT), as for every
+// Manoir module. HomeDocs:Mongo:Database names another database than the platform one.
+builder.Services.AddHomeDocsMongo(provider => provider.GetRequiredService<IConfiguration>()["HomeDocs:Mongo:Database"]);
 
 builder.Services.AddDataProtection();
 builder.Services.AddOptions<KeyManagementOptions>()
@@ -100,11 +101,9 @@ builder.Services.AddOptions<KeyManagementOptions>()
 
 var app = builder.Build();
 var dataPath = GetDataPath(app.Configuration, app.Environment);
-foreach (var directory in new[] { "database", "content", "media", "themes", "css", "backups", "keys" })
-{
-    Directory.CreateDirectory(Path.Combine(dataPath, directory));
-}
-await app.Services.MigrateHomeDocsAsync();
+// The data directory only keeps the data protection keys: everything else lives in MongoDB.
+Directory.CreateDirectory(Path.Combine(dataPath, "keys"));
+await app.Services.InitializeHomeDocsAsync();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();

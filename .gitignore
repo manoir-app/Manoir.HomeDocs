@@ -230,7 +230,7 @@ PublishScripts/
 **/[Pp]ackages/*
 !/packages/Manoir.HomeDocs/
 !/packages/Manoir.HomeDocs.Contracts/
-!/packages/Manoir.HomeDocs.Persistence.Sqlite/
+!/packages/Manoir.HomeDocs.Persistence.Mongo/
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
 # Uncomment if necessary however generally it will be regenerated when needed

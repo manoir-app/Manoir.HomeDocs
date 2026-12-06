@@ -6,8 +6,9 @@ using System.Text.Json;
 using Manoir.HomeDocs.Contracts;
 using Manoir.HomeDocs.Logic;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using MongoDB.Bson;
+using MongoDB.Driver;
 using Xunit;
 
 namespace Manoir.HomeDocs.Api.Tests;
@@ -52,7 +53,7 @@ public sealed class MediaApiTests : IDisposable
     private WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["HomeDocs:DataPath"] = root })));
+                TestMongo.Settings(root))));
 
     [Fact]
     public async Task UploadValidatesContentAndRequiresAnAdministrator()
@@ -76,7 +77,7 @@ public sealed class MediaApiTests : IDisposable
             Upload("gros.pdf", [.. Pdf, .. new byte[MediaLogic.MaxBytes]]));
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
         Assert.Empty(await admin.GetFromJsonAsync<JsonElement[]>("/api/admin/media/") ?? []);
-        Assert.Empty(Directory.GetFiles(Path.Combine(root, "media")));
+        Assert.Empty(StoredMediaFiles());
     }
 
     [Fact]
@@ -93,7 +94,7 @@ public sealed class MediaApiTests : IDisposable
         Assert.Equal("pdf", pdf.Media.Kind);
         Assert.Equal("notice-four", pdf.Media.Title);
         Assert.Equal($"[notice-four](/api/public/media/{pdf.Media.Id})", pdf.Media.Markdown);
-        Assert.Single(Directory.GetFiles(Path.Combine(root, "media"), "*.bin"), path => path.Contains(image.Media.Id.ToString("N")));
+        Assert.Single(StoredMediaFiles(), name => name == image.Media.Id.ToString("N"));
 
         Assert.Equal(2, (await ListAsync(admin, "")).Length);
         Assert.Equal(image.Media.Id, Assert.Single(await ListAsync(admin, "?q=PLAN%20vue")).Id);
@@ -141,7 +142,7 @@ public sealed class MediaApiTests : IDisposable
         using var removeUnused = await SendAsync(admin, HttpMethod.Delete, $"/api/admin/media/{unused.Media.Id}?revision={unused.Media.Revision}", null);
         Assert.Equal(HttpStatusCode.NoContent, removeUnused.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/admin/media/{unused.Media.Id}")).StatusCode);
-        Assert.DoesNotContain(Directory.GetFiles(Path.Combine(root, "media")), path => path.Contains(unused.Media.Id.ToString("N")));
+        Assert.DoesNotContain(unused.Media.Id.ToString("N"), StoredMediaFiles());
 
         using var staleDelete = await SendAsync(admin, HttpMethod.Delete, $"/api/admin/media/{image.Media.Id}?revision=99&force=true", null);
         Assert.Equal(HttpStatusCode.Conflict, staleDelete.StatusCode);
@@ -283,14 +284,15 @@ public sealed class MediaApiTests : IDisposable
         return await client.SendAsync(request);
     }
 
+    /// <summary>Names of the files in the GridFS bucket of the media: the media id, as 32 hex digits.</summary>
+    private List<string> StoredMediaFiles() =>
+        TestMongo.Database(root).GetCollection<BsonDocument>("HomeDocsMediaFiles.files")
+            .Find(FilterDefinition<BsonDocument>.Empty).ToList()
+            .Select(file => file["filename"].AsString).ToList();
+
     public void Dispose()
     {
         factory.Dispose();
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = Path.Combine(root, "database", "homedocs.db")
-        }.ToString());
-        SqliteConnection.ClearPool(connection);
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        TestMongo.CleanUp(root);
     }
 }

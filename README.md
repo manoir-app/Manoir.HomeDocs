@@ -8,7 +8,7 @@ distinctes : le site public et le back-office.
 
 Le compte administrateur, la gestion Markdown, l’arborescence et les contextes
 sont disponibles. Le lecteur public applique les profils d’affichage et la
-protection des pages par PIN ; une recherche locale (SQLite FTS5) filtre les
+protection des pages par PIN ; une recherche locale (index plein texte calculé par l’application) filtre les
 résultats par contexte, gère synonymes et fautes de frappe, et n’expose jamais
 le corps d’une page protégée avant saisie du PIN. La bibliothèque de médias
 (images PNG, JPEG, GIF, WebP et PDF, 20 Mo maximum) se gère dans l’administration :
@@ -25,6 +25,7 @@ propres composants.
 
 - SDK .NET 10 ;
 - Node.js 24 et npm ;
+- MongoDB 7 (la base de la plateforme Manoir) ;
 - Docker avec Compose pour le déploiement ;
 - un accès en lecture à `@manoir-app/core-admin-ui-kit` sur GitHub Packages
   pendant l'installation et la construction.
@@ -107,10 +108,16 @@ l'application avant exposition. Le cookie n'est marqué `Secure` que lorsque
 l'application reçoit une requête HTTPS ; la prise en charge d'un proxy TLS
 n'est pas configurée par défaut.
 
-La base est créée dans `database/homedocs.db` sous le répertoire de données ;
-les migrations SQLite sont appliquées automatiquement au démarrage. Conserver
-la base et les clés Data Protection dans les sauvegardes et en limiter l'accès :
-les clés enregistrées sur disque ne sont pas chiffrées par l'application.
+Les données (compte, pages et leur Markdown, arborescence, contextes, historique,
+médias, apparence) sont stockées dans MongoDB, comme pour les autres modules Manoir.
+La connexion se règle par `MONGODB_CONNECTIONSTRING` (ou `MONGODB_SERVICE_HOST` et
+`MONGODB_SERVICE_PORT`) ; la base est `home-automation` sauf si
+`HomeDocs__Mongo__Database` en nomme une autre. Toutes les collections sont préfixées
+par `HomeDocs` ; les fichiers des médias sont dans le bucket GridFS `HomeDocsMediaFiles`.
+Les index sont créés au démarrage. Une seule instance de l'API doit écrire dans la base :
+les écritures qui touchent plusieurs documents sont sérialisées dans le processus.
+Conserver la base et les clés Data Protection dans les sauvegardes et en limiter
+l'accès : les clés enregistrées sur disque ne sont pas chiffrées par l'application.
 
 ## Pages Markdown
 
@@ -126,8 +133,8 @@ Une page possède un titre, un slug, une catégorie, une liste de contextes
 acceptées sont `page`, `piece`, `emplacement`, `procedure`, `equipement`,
 `depannage` et `technique`. Les slugs et identifiants de contexte sont composés
 de lettres minuscules ASCII, de chiffres et de tirets séparateurs. Le Markdown
-est limité à 1 Mio en UTF-8. Les fichiers Markdown lisibles sont conservés dans
-`content`, et leurs métadonnées et redirections dans SQLite.
+est limité à 1 Mio en UTF-8. Le Markdown est enregistré dans le document de la page,
+avec ses métadonnées ; les redirections des anciens slugs ont leur propre collection.
 
 L'API accepte les opérations suivantes :
 
@@ -240,15 +247,11 @@ explicitement marquées comme fictives. L’opération peut être relancée sans
 dupliquer ni remplacer les données existantes ; un conflit d’identifiant est
 signalé sans écraser les pages ou contextes concernés.
 
-Pour une sauvegarde cohérente, arrêter l'application avant de copier ensemble
-les répertoires `database` et `content`, ainsi que les autres données
-persistantes nécessaires. La copie de la seule base ne sauvegarde pas les pages.
-Après une interruption ou un échec d'écriture, des fichiers non référencés
-peuvent être déplacés dans `content/quarantine` avec un avertissement dans les
-journaux. Ils ne sont pas publiés et peuvent contenir des données sensibles :
-examiner ce répertoire avant de supprimer manuellement les fichiers inutiles.
-Une référence SQLite vers un fichier manquant ou une entrée inattendue dans
-`content` provoque une erreur explicite et nécessite une intervention.
+Pour une sauvegarde, exporter les collections `HomeDocs*` de la base Mongo (par exemple
+`mongodump --nsInclude='home-automation.HomeDocs*'`) et conserver le répertoire `keys`.
+Une page et son Markdown sont écrits en un seul document ; l'index de recherche et la
+version initiale de l'historique sont reconstruits à chaque démarrage, et une page qu'une
+écriture interrompue aurait laissée hors de l'arborescence y est replacée à la racine.
 
 ## Paramètres de l’administration
 
@@ -330,11 +333,10 @@ Pour lancer l'image publiée avec Compose, remplacer `build` par
 `image: ghcr.io/manoir-app/manoir.homedocs:dev` et utiliser `docker compose up -d --no-build`.
 
 Le volume nommé `homedocs-data` est monté sur `/data` et conservé lors d'un
-arrêt ou d'une recréation du conteneur. Il contient les répertoires `database`,
-`content`, `media`, `themes`, `css`, `backups` et `keys` ; ces répertoires
-préparent les étapes suivantes, à l'exception de `database` et `keys`, utilisés
-par SQLite et les clés ASP.NET Data Protection. Ils ne constituent pas une
-fonctionnalité de sauvegarde. En développement, `HomeDocs__DataPath` permet de choisir un autre
+arrêt ou d'une recréation du conteneur. Il ne contient que le répertoire `keys`
+(clés ASP.NET Data Protection). Le fichier Compose démarre aussi un
+service `mongodb` (volume `homedocs-mongo`) ; pour utiliser la base de la plateforme,
+retirer ce service et définir `MONGODB_CONNECTIONSTRING`. En développement, `HomeDocs__DataPath` permet de choisir un autre
 répertoire ; par défaut, il est situé dans `apps/Manoir.HomeDocs.Api/data`.
 
 Les journaux de l'API sont émis au format JSON. Le conteneur est relancé selon
@@ -353,7 +355,9 @@ npm run build
 docker compose config --quiet
 ```
 
-Les tests .NET couvrent notamment les migrations SQLite, la concurrence,
+Les tests .NET s'exécutent contre MongoDB : celui de `MONGODB_CONNECTIONSTRING` s'il est
+défini, sinon un conteneur `mongo:7.0` démarré par Testcontainers (Docker requis), avec une
+base par test. Ils couvrent notamment la concurrence,
 l'authentification, les refus, la protection PIN, la limitation des tentatives
 et l'installation idempotente des données fictives. Les tests React couvrent
 l'onboarding, l’administration, l’action d’installation explicite, le lecteur
